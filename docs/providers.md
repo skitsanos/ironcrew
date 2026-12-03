@@ -7,7 +7,19 @@ IronCrew supports three provider types:
 2. **`anthropic`** — Native Anthropic Messages API with extended thinking, server-side tools, and prompt caching
 3. **`openai-responses`** — OpenAI Responses API with first-class reasoning, built-in server-side tools, and cleaner streaming (OpenAI, Azure, xAI/Grok, OpenRouter)
 
-Complete working examples for every provider are in [`examples/providers/`](../examples/providers/).
+See the [runnable provider examples](../examples/providers/) and the current
+model selections below. Availability depends on your provider account.
+
+| Provider | Current examples |
+|---|---|
+| OpenAI | [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna), [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) |
+| Anthropic | [Claude Haiku 5.5](https://platform.claude.com/docs/en/models/haiku-5-5), [Claude Sonnet 5.5](https://platform.claude.com/docs/en/models/sonnet-5-5) |
+| Google | [Gemini 4 Hydrogen](https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen) |
+| Groq | [Qwen 3.8 27B](https://console.groq.com/docs/models) |
+| Kimi | [Kimi K3.1 Pro](https://platform.kimi.ai/docs/models) |
+| DeepSeek | [DeepSeek Flash](https://api-docs.deepseek.com/quick_start/pricing/) |
+| xAI | [Grok 4.7](https://docs.grok.com/developers/models) |
+| Ollama | [Qwen 3.8](https://ollama.com/library/qwen3.8) |
 
 ## Default Configuration
 
@@ -17,7 +29,7 @@ By default, IronCrew connects to the OpenAI API:
 | -------------------- | --------------------------- | ------------- |
 | `OPENAI_API_KEY`     | (required)                  | API key       |
 | `OPENAI_BASE_URL`    | `https://api.openai.com/v1` | API base URL  |
-| `OPENAI_MODEL`       | `gpt-5.6-luna`              | Default model |
+| `OPENAI_MODEL`       | `gpt-6-luna`              | Default model |
 
 Set these in a `.env` file in your project directory or export them in your shell.
 
@@ -33,14 +45,14 @@ No extra configuration needed beyond setting `OPENAI_API_KEY`.
 local crew = Crew.new({
     goal = "My crew",
     provider = "openai",
-    model = "gpt-5.6-luna",
+    model = "gpt-6-luna",
 })
 ```
 
-GPT-5.6 Luna accepts only its provider-default temperature. Omit explicit
+GPT-6 Luna accepts only its provider-default temperature. Omit explicit
 `temperature` values (or use `1`) when Luna is effective; IronCrew rejects
 unsupported non-default settings during construction and request building.
-With no explicit effort, Luna uses `low`.
+IronCrew uses `low` when you omit effort for Luna.
 For Chat Completions requests with function tools, IronCrew explicitly sends
 `reasoning_effort = "none"` because Luna rejects that combination under its
 default reasoning mode. Use `provider = "openai-responses"` when explicit
@@ -59,23 +71,16 @@ maps to `GEMINI_API_KEY` on the Rust side, without exposing the key to Lua.
 local crew = Crew.new({
     goal = "My crew",
     provider = "openai",
-    model = "gemini-2.5-flash",
+    model = "gemini-4-hydrogen",
     base_url = "https://generativelanguage.googleapis.com/v1beta/openai",
 })
 ```
 
-Available models include `gemini-2.5-flash` and `gemini-2.5-pro`.
 Gemini supports JSON Schema structured output via `response_format` on agents.
-IronCrew handles Gemini-specific quirks automatically (array-wrapped error
-responses, tool call arguments returned as objects instead of strings).
-
-> **Gemini 3 preview caveat:** the `gemini-3-flash-preview` and `gemini-3-pro`
-> endpoints emit `thought_signature` tokens that Gemini requires the client to
-> echo back on tool-call follow-up turns. The OpenAI-compat bridge does not
-> currently thread those signatures through, so Gemini 3 preview rejects any
-> follow-up turn after a tool call. Stick to `gemini-2.5-flash` /
-> `gemini-2.5-pro` for flows that use tools until the provider bridge learns
-> to preserve thought signatures.
+On Google's built-in HTTPS endpoint, IronCrew preserves opaque thought
+signatures on assistant messages and on the individual calls that carry them.
+It restores them when sending tool results. The
+[agent delegation example](../examples/agent-as-tool/) uses this path.
 
 ### Groq
 
@@ -85,7 +90,7 @@ Set `GROQ_API_KEY`; the exact `api.groq.com` HTTPS host is recognized Rust-side.
 local crew = Crew.new({
     goal = "My crew",
     provider = "openai",
-    model = "llama-3.3-70b-versatile",
+    model = "qwen/qwen3.8-27b",
     base_url = "https://api.groq.com/openai/v1",
 })
 ```
@@ -100,26 +105,24 @@ automatically into the `reasoning` field.
 local crew = Crew.new({
     goal = "My crew",
     provider = "openai",
-    model = "kimi-k2",
+    model = "kimi-k3.1-pro",
     base_url = "https://api.moonshot.ai/v1",
 })
 ```
 
-Available models: `kimi-k2`, `kimi-k2-thinking`, `kimi-k2-thinking-turbo`,
-`moonshot-v1-8k`, `moonshot-v1-32k`, `moonshot-v1-128k`. Check the Moonshot
-docs for the currently supported IDs.
+Kimi's current model IDs are documented in the [Kimi model list](https://platform.kimi.ai/docs/models).
 
 ### DeepSeek
 
 Set `DEEPSEEK_API_KEY`; the exact `api.deepseek.com` HTTPS host is recognized
-Rust-side. The `deepseek-reasoner` model returns `reasoning_content` which
+Rust-side. The `deepseek-flash` model returns `reasoning_content` which
 IronCrew captures automatically into the `reasoning` field.
 
 ```lua
 local crew = Crew.new({
     goal = "My crew",
     provider = "openai",
-    model = "deepseek-reasoner",
+    model = "deepseek-flash",
     base_url = "https://api.deepseek.com/v1",
 })
 ```
@@ -131,14 +134,15 @@ destinations are blocked by the production-safe network policy, so explicitly
 opt in for this trusted local endpoint:
 
 ```bash
-IRONCREW_ALLOW_PRIVATE_IPS=1
+ollama pull qwen3.8
+export IRONCREW_ALLOW_PRIVATE_IPS=1
 ```
 
 ```lua
 local crew = Crew.new({
     goal = "My crew",
     provider = "openai",
-    model = "llama3.2",
+    model = "qwen3.8",
     base_url = "http://localhost:11434/v1",
     api_key = "ollama",
 })
@@ -173,7 +177,7 @@ streaming. Set `ANTHROPIC_API_KEY` in your environment.
 local crew = Crew.new({
     goal = "My crew",
     provider = "anthropic",
-    model = "claude-haiku-4-5",
+    model = "claude-haiku-5-5",
 })
 ```
 
@@ -186,7 +190,7 @@ custom tool or HTTP calls needed.
 local crew = Crew.new({
     goal = "Research crew",
     provider = "anthropic",
-    model = "claude-haiku-4-5",
+    model = "claude-haiku-5-5",
     server_tools = { "web_search" },
     web_search_max_uses = 3,
 })
@@ -199,16 +203,21 @@ Supported server tools:
 | `"web_search"` | `web_search_max_uses` (optional) | Server-side web search with cited sources |
 | `"code_execution"` | — | Sandboxed Python execution |
 
-### Extended thinking
+### Adaptive thinking
 
 ```lua
 local crew = Crew.new({
     goal = "Reasoning crew",
     provider = "anthropic",
-    model = "claude-sonnet-4-5",
-    thinking_budget = 5000,     -- tokens allocated for internal reasoning
-    stream = true,              -- watch reasoning unfold dim on stderr
+    model = "claude-sonnet-5-5",
+    stream = true,
 })
+
+crew:add_agent(Agent.new({
+    name = "analyst",
+    goal = "Explain your conclusions",
+    reasoning_effort = "medium",
+}))
 ```
 
 Thinking blocks are:
@@ -216,7 +225,10 @@ Thinking blocks are:
 - **Persisted to the run record** under `task_results[].reasoning`
 - **Emitted as `task_thinking` SSE events** for API subscribers
 
-Available models: `claude-haiku-4-5`, `claude-sonnet-4-5`.
+The current Claude models select thinking budgets adaptively. Use agent
+`reasoning_effort` to control depth. Their JSON Schema outputs use native
+`output_config.format` with the supplied schema. See
+[Anthropic's schema requirements](https://platform.claude.com/docs/en/build-with-claude/structured-outputs).
 
 ## OpenAI Responses API (`provider = "openai-responses"`)
 
@@ -237,7 +249,7 @@ formats. See OpenAI's [strict-mode requirements](https://developers.openai.com/a
 local crew = Crew.new({
     goal = "My crew",
     provider = "openai-responses",
-    model = "gpt-5.6-luna",
+    model = "gpt-6-luna",
 })
 ```
 
@@ -247,7 +259,7 @@ local crew = Crew.new({
 local crew = Crew.new({
     goal = "Reasoning crew",
     provider = "openai-responses",
-    model = "gpt-5.6-luna",
+    model = "gpt-6-luna",
     reasoning_effort = "low",         -- Luna: "none" | "low" | "medium" | "high" | "xhigh" | "max"
     reasoning_summary = "auto",       -- "auto" | "concise" | "detailed"
     stream = true,
@@ -273,7 +285,7 @@ Reasoning summaries are streamed dim to stderr and persisted to the run record.
 local crew = Crew.new({
     goal = "Research crew",
     provider = "openai-responses",
-    model = "gpt-5.6-luna",
+    model = "gpt-6-luna",
     server_tools = { "web_search", "file_search", "code_interpreter" },
     web_search_context_size = "medium",           -- "low" | "medium" | "high"
     file_search_vector_store_ids = { "vs_abc" },  -- required for file_search
@@ -295,14 +307,13 @@ Supported server tools:
 local crew = Crew.new({
     goal = "My crew",
     provider = "openai-responses",
-    model = "grok-4",
+    model = "grok-4.7",
     base_url = "https://api.x.ai/v1",
 })
 ```
 
 Set `XAI_API_KEY`; exact `api.x.ai` HTTPS URLs resolve it Rust-side. IronCrew
-automatically falls back to a system-role message in `input` since Grok does
-not support the `instructions` parameter.
+sends system instructions as a system-role message in `input` on this endpoint.
 
 ## API Key Resolution and Custom Endpoints
 
@@ -336,11 +347,10 @@ a unified interface:
 
 | Provider | Source | Config |
 |----------|--------|--------|
-| Anthropic | `thinking` content blocks | `thinking_budget = N` |
+| Anthropic | `thinking` content blocks | Agent `reasoning_effort` |
 | OpenAI Responses | `reasoning` output items | `reasoning_effort = "medium"` |
-| DeepSeek Reasoner | `reasoning_content` field | (automatic) |
-| Kimi / K2-thinking | `reasoning_content` field | (automatic) |
-| Moonshot | `reasoning_content` field | (automatic) |
+| DeepSeek Flash | `reasoning_content` field | Default thinking mode |
+| Kimi K3.1 Pro | `reasoning_content` field | Default thinking mode |
 
 **Where reasoning appears:**
 
@@ -361,11 +371,11 @@ the same crew, optimizing cost and performance.
 local crew = Crew.new({
     goal = "Cost-optimized crew",
     provider = "openai",
-    model = "gpt-5.6-luna",           -- default fallback
+    model = "gpt-6-luna",           -- default fallback
     models = {
-        task_execution = "gpt-5.6-luna",
-        collaboration = "gpt-5.6-luna",
-        collaboration_synthesis = "gpt-5.6-terra",
+        task_execution = "gpt-6-luna",
+        collaboration = "gpt-6-luna",
+        collaboration_synthesis = "gpt-6.2-sol",
     },
 })
 ```
@@ -409,13 +419,13 @@ when `prompt_cache_key` is set on the crew.
 
 ## Tips
 
-- Use `gpt-5.6-luna`, `gemini-2.5-flash`, or `claude-haiku-4-5` for simple
+- Use `gpt-6-luna`, `gemini-4-hydrogen`, or `claude-haiku-5-5` for simple
   tasks. Reserve stronger models for tasks requiring deep reasoning.
 - Set model overrides at the task level when a single task needs more capability
   than the rest of the crew.
 - For reasoning-heavy tasks, use `provider = "openai-responses"` with
-  `reasoning_effort = "medium"` or `provider = "anthropic"` with
-  `thinking_budget`. Both capture the reasoning for later inspection.
+  `reasoning_effort = "medium"`, or set agent `reasoning_effort` with Claude.
+  Both capture available reasoning for later inspection.
 - For research tasks, use server-side `web_search` — no custom HTTP calls, no
   SSRF concerns, and responses include proper citations.
 - For local development, Ollama avoids API costs entirely. Switch providers in

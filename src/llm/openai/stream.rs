@@ -40,6 +40,7 @@ impl OpenAiProvider {
 
         let mut full_content = String::new();
         let mut full_reasoning = String::new();
+        let mut gemini_message_signature = String::new();
         let output_limit = self.execution_policy.output_bytes();
         let mut stored_output_bytes = 0_usize;
         // Track tool call assembly (streaming sends deltas)
@@ -89,6 +90,20 @@ impl OpenAiProvider {
 
                 let delta = &parsed["choices"][0]["delta"];
 
+                if self.replay == replay::Replay::Gemini
+                    && let Some(signature) = replay::gemini_signature(delta)
+                    && gemini_message_signature != signature
+                {
+                    crate::utils::http::bounded_push_str(
+                        &mut gemini_message_signature,
+                        signature,
+                        &mut stored_output_bytes,
+                        output_limit,
+                        "OpenAI accumulated output",
+                    )
+                    .map_err(|error| IronCrewError::Provider(error.to_string()))?;
+                }
+
                 // Text content delta
                 if let Some(content) = delta["content"].as_str() {
                     crate::utils::http::bounded_push_str(
@@ -121,6 +136,13 @@ impl OpenAiProvider {
                 // Tool calls delta
                 if let Some(tc_deltas) = delta.get("tool_calls").and_then(|v| v.as_array()) {
                     for tc in tc_deltas {
+                        if self.replay == replay::Replay::Gemini {
+                            tool_call_buffers.record_gemini_signature(
+                                tc,
+                                &mut stored_output_bytes,
+                                output_limit,
+                            )?;
+                        }
                         let updates = tool_call_buffers.apply_delta(
                             tc,
                             &mut stored_output_bytes,
@@ -146,6 +168,16 @@ impl OpenAiProvider {
             )));
         }
 
+        let mut raw_blocks: Vec<_> = tool_call_buffers.gemini_blocks().collect();
+        if !gemini_message_signature.is_empty() {
+            raw_blocks.push(replay::gemini_block(&gemini_message_signature, None));
+        }
+        if let Some(block) = self
+            .replay
+            .reasoning_block((!full_reasoning.is_empty()).then_some(full_reasoning.as_str()))
+        {
+            raw_blocks.push(block);
+        }
         // Assemble tool calls from buffers
         let tool_calls = tool_call_buffers.finish()?;
 
@@ -178,7 +210,7 @@ impl OpenAiProvider {
             reasoning,
             tool_calls,
             usage,
-            raw_blocks: None,
+            raw_blocks: (!raw_blocks.is_empty()).then_some(raw_blocks),
         })
     }
 }

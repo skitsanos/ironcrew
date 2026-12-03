@@ -1,0 +1,5 @@
+# The dependency audit fails closed (`cargo audit --deny warnings`, IC-013).
+# Every entry below is a reviewed exception; do not add one without a finding
+# page that records the review, the exposure and the exit condition.
+[advisories]
+ignore = []

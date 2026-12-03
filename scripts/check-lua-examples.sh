@@ -31,14 +31,15 @@ done < <(
 # Strict construction checks execute the real parsers with no effects. These
 # flows explicitly separate construction from execution; exit 3 is a FAILURE,
 # never a tolerated partial pass. The separate probes below still test runtime.
-for flow in \
-  examples/providers/01-openai-chat.lua \
-  examples/providers/02-openai-responses.lua \
-  examples/providers/03-openai-responses-reasoning.lua \
-  examples/config-lua \
-  examples/conversation; do
+construction_checks=0
+while IFS= read -r flow; do
   "$ironcrew_bin" validate --evaluate "$flow" >/dev/null
-done
+  construction_checks=$((construction_checks + 1))
+done < <(
+  git ls-files -- 'examples/providers/*.lua' 'examples/anthropic/*.lua' | LC_ALL=C sort -u
+  printf '%s\n' examples/config-lua examples/conversation examples/gemini \
+    examples/groq-json examples/agent-as-tool examples/vision examples/reasoning-effort
+)
 
 probe_root=$(mktemp -d "${TMPDIR:-/tmp}/ironcrew-lua-probes.XXXXXX")
 cleanup() {
@@ -94,4 +95,5 @@ PYTHONDONTWRITEBYTECODE=1 python3 \
 grep -Fq '"flows_executed":4' "$probe_root/platform-canary-smoke.json"
 grep -Fq '"effect_calls":2' "$probe_root/platform-canary-smoke.json"
 
-printf 'Lua examples: %d declaration/syntax checks; 5 construction evaluations; 5 offline probes passed.\n' "$validated"
+printf 'Lua examples: %d declaration/syntax checks; %d construction evaluations; 5 offline probes passed.\n' \
+  "$validated" "$construction_checks"

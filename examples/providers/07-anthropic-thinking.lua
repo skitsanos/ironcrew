@@ -1,20 +1,19 @@
--- Anthropic native — extended thinking with streaming
--- Model: claude-sonnet-4-5 (latest Sonnet)
+-- Anthropic native — adaptive thinking with streaming
+-- Model: claude-sonnet-5-5
 -- Thinking is streamed dim to stderr and persisted to the run record.
 -- Requires: ANTHROPIC_API_KEY
 
 local crew = Crew.new({
     goal = "Verify Anthropic extended thinking + streaming",
     provider = "anthropic",
-    model = "claude-sonnet-4-5-20250929",
-    api_key = env("ANTHROPIC_API_KEY"),
-    thinking_budget = 3000,
+    model = "claude-sonnet-5-5",
     stream = true,
 })
 
 crew:add_agent(Agent.new({
     name = "solver",
     goal = "Solve problems step by step",
+    reasoning_effort = "medium",
 }))
 
 crew:add_task({
@@ -23,4 +22,5 @@ crew:add_task({
     agent = "solver",
 })
 
+if IRONCREW_MODE == "validate" then return end
 crew:run()

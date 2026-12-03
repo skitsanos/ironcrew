@@ -7,7 +7,7 @@
 local crew = Crew.new({
     goal = "Demonstrate multi-turn conversation",
     provider = "anthropic",
-    model = "claude-haiku-4-5-20251001",
+    model = "claude-haiku-5-5",
 })
 
 crew:add_agent(Agent.new({

@@ -1,7 +1,7 @@
 local origin = assert(env("IC048_BASE_URL"), "IC048_BASE_URL is required")
 local crew = Crew.new({
     goal = "IC048 basic compatibility", provider = "openai-responses",
-    model = "gpt-5.6-luna", base_url = origin, api_key = env("IC048_FIXTURE_KEY"),
+    model = "gpt-6-luna", base_url = origin, api_key = env("IC048_FIXTURE_KEY"),
 })
 crew:add_agent(Agent.new({
     name = "assistant", goal = "Answer briefly", reasoning_effort = "none",

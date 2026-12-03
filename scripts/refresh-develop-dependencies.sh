@@ -111,7 +111,7 @@ fi
 printf 'develop-refresh: actionlint %s\n' "$latest_actionlint"
 
 printf 'develop-refresh: checking latest immutable GitHub Action releases\n'
-python3 - <<'PY'
+python3 - "$pinned_rust" <<'PY'
 from pathlib import Path
 import re
 import subprocess
@@ -143,13 +143,17 @@ for workflow in sorted(Path(".github/workflows").glob("*.yml")):
 for repository, (revision, version) in sorted(actions.items()):
     remote = f"https://github.com/{repository}.git"
     if repository == "dtolnay/rust-toolchain":
+        # Pin the action implementation independently from the Rust release.
+        # Upstream does not guarantee a branch for every Rust patch version.
+        if version != sys.argv[1]:
+            errors.append(f"{repository}: workflow uses Rust {version}; expected {sys.argv[1]}")
         output = subprocess.check_output(
-            ["git", "ls-remote", remote, f"refs/heads/{version}"], text=True
+            ["git", "ls-remote", remote, "refs/heads/master"], text=True
         ).strip()
         branch_revision = output.split()[0] if output else ""
         if branch_revision != revision:
             errors.append(
-                f"{repository}: {version} resolves to {branch_revision or 'nothing'}, "
+                f"{repository}: master resolves to {branch_revision or 'nothing'}, "
                 f"not pinned {revision}"
             )
         continue

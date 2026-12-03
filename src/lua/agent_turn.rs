@@ -7,10 +7,6 @@
 //! events per tool dispatch and reasoning step. No `conversation_*`
 //! events — those belong to session-tracked callers.
 //!
-//! Two callers:
-//!   * `LuaConversationInner::run_turn` — threads `self.messages` in
-//!   * `AgentAsTool::execute`          — fresh buffer per invocation
-//!
 //! Extracted from the original `LuaConversationInner::run_turn` body
 //! so both paths share tool-loop logic without duplication.
 
@@ -154,7 +150,11 @@ pub async fn run_single_agent_turn(
         if response.tool_calls.is_empty() {
             let content = require_final_content(response.content)?;
 
-            history.push(ChatMessage::assistant(Some(content.clone()), None));
+            history.push(ChatMessage::assistant_with_blocks(
+                Some(content.clone()),
+                None,
+                response.raw_blocks,
+            ));
             enforce_conversation_history_limits(&mut history, max_history, max_history_bytes)?;
 
             let reasoning = if accumulated_reasoning.is_empty() {

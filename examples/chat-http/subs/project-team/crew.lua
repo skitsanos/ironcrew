@@ -10,7 +10,7 @@ local topic = (input and input.topic) or "small multi-agent teams"
 local crew = Crew.new({
     goal     = "Produce short research briefs on demand",
     provider = "openai",
-    model    = env("OPENAI_MODEL") or "gpt-5.6-luna",
+    model    = env("OPENAI_MODEL") or "gpt-6-luna",
 })
 
 crew:add_agent(Agent.new({

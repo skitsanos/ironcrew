@@ -9,12 +9,12 @@
     Run: ironcrew run examples/gemini
 ]]
 
+local runtime = IRONCREW_MODE ~= "validate"
 local crew = Crew.new({
     goal = "Demonstrate Google Gemini as an LLM provider with structured output",
     provider = "openai",
-    model = env("GEMINI_MODEL") or "gemini-3-flash-preview",
+    model = runtime and env("GEMINI_MODEL") or "gemini-4-hydrogen",
     base_url = "https://generativelanguage.googleapis.com/v1beta/openai",
-    api_key = env("GEMINI_API_KEY"),
 })
 
 -- Agent with plain text output
@@ -80,6 +80,7 @@ crew:add_task({
     depends_on = { "extract_languages" },
 })
 
+if IRONCREW_MODE == "validate" then return end
 local results = crew:run()
 
 print("=== Gemini Results ===")

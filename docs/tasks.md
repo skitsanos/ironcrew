@@ -91,8 +91,8 @@ Use `${results.task_name.field}` to reference completed task data:
 Use `${env.VAR_NAME}` to reference environment variables.
 
 **Reasoning field:** When using reasoning-capable providers (Anthropic with
-`thinking_budget`, OpenAI Responses with `reasoning_effort`, DeepSeek Reasoner,
-Kimi K2-thinking), the model's chain-of-thought is captured in the `reasoning`
+adaptive thinking, OpenAI Responses with `reasoning_effort`, DeepSeek Flash,
+Kimi K3.1 Pro thinking), the model's chain-of-thought is captured in the `reasoning`
 field and persisted to the run record. This can be inspected via `ironcrew inspect`
 or rendered in a custom UI via the `task_thinking` SSE event.
 
@@ -312,7 +312,7 @@ tools (names starting with `mcp__`).
 ## Per-Task Model Override
 
 ```lua
-crew:add_task({ name = "complex", description = "...", model = "gpt-5.6-terra" })
+crew:add_task({ name = "complex", description = "...", model = "gpt-6.2-sol" })
 ```
 
 The model resolution priority is: agent model > task model > model router > crew default.

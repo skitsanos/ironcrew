@@ -1,5 +1,5 @@
--- DeepSeek Reasoner via OpenAI-compat (reasoning_content test)
--- Model: deepseek-reasoner
+-- DeepSeek Flash via OpenAI compatibility (reasoning_content example)
+-- Model: deepseek-flash
 -- Tests the reasoning_content field parsing path.
 -- Reasoning should stream dim to stderr and be persisted to the run record.
 -- Requires: DEEPSEEK_API_KEY
@@ -7,7 +7,7 @@
 local crew = Crew.new({
     goal = "Verify DeepSeek reasoning_content parsing",
     provider = "openai",
-    model = "deepseek-reasoner",
+    model = "deepseek-flash",
     base_url = "https://api.deepseek.com/v1",
     stream = true,
 })
@@ -23,4 +23,5 @@ crew:add_task({
     agent = "solver",
 })
 
+if IRONCREW_MODE == "validate" then return end
 crew:run()

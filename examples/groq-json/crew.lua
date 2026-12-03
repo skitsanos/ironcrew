@@ -7,12 +7,13 @@
     - Using json_parse() to work with structured responses in Lua
 ]]
 
+local runtime = IRONCREW_MODE ~= "validate"
 local crew = Crew.new({
     goal = "Generate structured data using Groq",
     provider = "openai",
-    model = env("GROQ_MODEL") or "llama-3.3-70b-versatile",
-    base_url = env("GROQ_API_URL") or "https://api.groq.com/openai/v1",
-    api_key = env("GROQ_API_KEY"),
+    model = runtime and env("GROQ_MODEL") or "qwen/qwen3.8-27b",
+    base_url = runtime and env("GROQ_API_URL") or "https://api.groq.com/openai/v1",
+    api_key = runtime and env("GROQ_API_KEY") or nil,
 })
 
 crew:add_agent(Agent.new({
@@ -42,6 +43,7 @@ crew:add_task({
     timeout_secs = 30,
 })
 
+if IRONCREW_MODE == "validate" then return end
 local results = crew:run()
 
 for _, result in ipairs(results) do

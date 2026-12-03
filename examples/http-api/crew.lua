@@ -11,7 +11,7 @@
 local crew = Crew.new({
     goal = "Fetch data from an API and generate a summary",
     provider = "openai",
-    model = env("OPENAI_MODEL") or "gpt-5.6-luna",
+    model = env("OPENAI_MODEL") or "gpt-6-luna",
     base_url = env("OPENAI_BASE_URL"),
 })
 
@@ -89,5 +89,5 @@ end
 print()
 print(template("Analysis completed at {{ time }} using {{ model }}", {
     time = now_rfc3339(),
-    model = env("OPENAI_MODEL") or "gpt-5.6-luna",
+    model = env("OPENAI_MODEL") or "gpt-6-luna",
 }))

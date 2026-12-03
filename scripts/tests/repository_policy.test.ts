@@ -19,12 +19,12 @@ const trustedReleaseActions = new Set([
   "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
   "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
   "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
-  "anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c",
-  "docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6",
+  "anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56",
+  "docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550",
   "docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069",
   "docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1",
-  "dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8",
-  "sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6",
+  "dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc",
+  "sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab",
   "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0",
 ]);
 
@@ -125,7 +125,8 @@ describe("repository integration policy", () => {
     expect(
       (await stat(join(repository, "scripts/refresh-develop-dependencies.sh"))).mode & 0o111,
     ).not.toBe(0);
-    expect(hook).toContain('exec "$repo_root/scripts/pre-push-check.sh"');
+    expect(hook).toContain('scripts/gate_receipt.ts" verify-push');
+    expect(guard).toContain('scripts/gate_receipt.ts" write');
     expect(taskfile).toContain("core.hooksPath .githooks");
     expect(taskfile).toContain("./scripts/pre-push-check.sh");
     expect(taskfile).toContain("./scripts/refresh-develop-dependencies.sh");
@@ -135,7 +136,8 @@ describe("repository integration policy", () => {
     expect(refresh).toContain("latest immutable GitHub Action releases");
     expect(refresh).toContain('Path(".github/workflows").glob("*.yml")');
     expect(refresh).toContain('["git", "ls-remote", "--tags", remote]');
-    expect(refresh).toContain('f"refs/heads/{version}"');
+    expect(refresh).toContain('["git", "ls-remote", remote, "refs/heads/master"]');
+    expect(refresh).toContain('if version != sys.argv[1]:');
     expect(guard).not.toContain('require_exact_version "Bun"');
     expect(guard).toContain('require_exact_version "Rust" "$expected_rust"');
     expect(guard).toContain('require_exact_version "Cargo" "$expected_rust"');
@@ -300,9 +302,12 @@ describe("repository integration policy", () => {
     ).text();
     expect(source).not.toContain("dtolnay/rust-toolchain@stable");
 
-    const workflow = Bun.YAML.parse(source) as {
-      jobs: Record<string, { steps: Array<{ uses?: string; run?: string }> }>;
+    type RustWorkflow = {
+      jobs: Record<string, {
+        steps: Array<{ uses?: string; run?: string; with?: { toolchain?: string } }>;
+      }>;
     };
+    const workflow = Bun.YAML.parse(source) as RustWorkflow;
     const commands = workflow.jobs["rust-default"].steps
       .map((step) => step.run ?? "")
       .join("\n");
@@ -313,23 +318,36 @@ describe("repository integration policy", () => {
     expect(commands).toContain("cargo test --doc");
     expect(
       source.match(
-        /dtolnay\/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8/g,
+        /dtolnay\/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc/g,
       ),
     ).toHaveLength(8);
-    expect(manifest).toContain('rust-version = "1.99.1"');
-    expect(toolchain).toContain('channel = "1.99.1"');
+    expect(manifest).toContain('rust-version = "1.100.1"');
+    expect(toolchain).toContain('channel = "1.100.1"');
     expect(toolchain).toContain('components = ["clippy", "rustfmt"]');
     // The builder tag must mirror rust-version; Renovate may additionally pin
     // the tag to an immutable image digest (config:best-practices).
     expect(dockerfile).toMatch(
-      /^FROM rust:1\.99\.1-bookworm(@sha256:[0-9a-f]{64})? AS builder$/m,
+      /^FROM rust:1\.100\.1-bookworm(@sha256:[0-9a-f]{64})? AS builder$/m,
     );
     expect(release).toContain(
-      "dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8 # 1.99.1",
+      "dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # 1.100.1",
     );
     expect(release).toContain(
-      "anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3",
+      "anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4",
     );
+
+    const liveSmoke = await Bun.file(join(repository, ".github/workflows/live-smoke.yml")).text();
+    for (const [yaml, count] of [[source, 8], [release, 1], [liveSmoke, 1]] as const) {
+      const { jobs } = Bun.YAML.parse(yaml) as RustWorkflow;
+      const rustSteps = Object.values(jobs)
+        .flatMap((job) => job.steps)
+        .filter((step) => step.uses?.startsWith("dtolnay/rust-toolchain@"));
+      expect(rustSteps).toHaveLength(count);
+      for (const step of rustSteps) {
+        expect(step.uses).toBe("dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc");
+        expect(step.with?.toolchain).toBe("1.100.1");
+      }
+    }
   });
 
   test("dependency audit warnings fail closed and the fixed transitive stays selected", async () => {
@@ -337,9 +355,41 @@ describe("repository integration policy", () => {
     const lockfile = await Bun.file(join(repository, "Cargo.lock")).text();
 
     expect(workflow).toContain("cargo audit --deny warnings");
-    expect(workflow).toContain("cargo-audit --version 0.22.2 --locked");
+    expect(workflow).toContain("cargo-audit --version 0.23.0 --locked");
     expect(lockfile).toContain('name = "event-listener"\nversion = "5.4.2"');
     expect(lockfile).not.toContain('name = "event-listener"\nversion = "5.4.1"');
+  });
+
+  test("chrono and its temporary audit exception stay out of the dependency graph (IC-057)", async () => {
+    const config = Bun.TOML.parse(
+      await Bun.file(join(repository, ".cargo/audit.toml")).text(),
+    ) as { advisories?: { ignore?: string[] } };
+    const lockfile = Bun.TOML.parse(
+      await Bun.file(join(repository, "Cargo.lock")).text(),
+    ) as { package: Array<{ name: string }> };
+
+    expect(config.advisories?.ignore ?? []).toEqual([]);
+    expect(lockfile.package.some((pkg) => pkg.name === "chrono")).toBe(false);
+  });
+
+  test("IronCrew code reads and writes timestamps without chrono (IC-057)", async () => {
+    const offenders: string[] = [];
+    for (const directory of ["src", "tests", "benches", "examples"]) {
+      for await (const path of new Bun.Glob(`${directory}/**/*.rs`).scan(repository)) {
+        const text = await Bun.file(join(repository, path)).text();
+        if (/\bchrono::|\buse\s+chrono\b|\bextern\s+crate\s+chrono\b/.test(text)) {
+          offenders.push(path);
+        }
+      }
+    }
+    const manifest = Bun.TOML.parse(
+      await Bun.file(join(repository, "Cargo.toml")).text(),
+    ) as Record<string, Record<string, unknown> | undefined>;
+
+    expect(offenders).toEqual([]);
+    for (const table of ["dependencies", "dev-dependencies", "build-dependencies"]) {
+      expect(Object.keys(manifest[table] ?? {})).not.toContain("chrono");
+    }
   });
 
   test("Renovate consolidates latest dependency and immutable pin refreshes", async () => {
@@ -469,7 +519,8 @@ describe("repository integration policy", () => {
     expect(luaGate).toContain("evaluations/platform-canary/runtime_smoke.py");
     expect(luaGate).toContain('"flows_executed":4');
     expect(luaGate).toContain('validate --evaluate "$flow"');
-    expect(luaGate).toContain("examples/providers/03-openai-responses-reasoning.lua");
+    expect(luaGate).toContain("examples/providers/*.lua");
+    expect(luaGate).toContain("examples/agent-as-tool");
     expect(luaGate).toContain("examples/config-lua");
     expect(luaGate).toContain("examples/conversation");
     expect(canaryGuide).toContain("Static Lua validation does not execute");

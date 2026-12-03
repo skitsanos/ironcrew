@@ -8,7 +8,7 @@ mod catalog;
 #[cfg(test)]
 mod tests;
 
-pub(crate) const REVISION: &str = "2026-09-20.1";
+pub(crate) const REVISION: &str = "2026-12-03.1";
 pub(crate) const EFFORT_NAMES: &[&str] =
     &["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
@@ -39,6 +39,10 @@ pub(crate) struct Resolved<'a> {
 }
 
 fn canonical_host(base_url: &str, host: &str) -> bool {
+    canonical_endpoint(base_url, host, &["", "/v1"])
+}
+
+pub(super) fn canonical_endpoint(base_url: &str, host: &str, paths: &[&str]) -> bool {
     reqwest::Url::parse(base_url).is_ok_and(|url| {
         url.scheme() == "https"
             && url.host_str() == Some(host)
@@ -47,7 +51,7 @@ fn canonical_host(base_url: &str, host: &str) -> bool {
             && url.password().is_none()
             && url.query().is_none()
             && url.fragment().is_none()
-            && matches!(url.path().trim_end_matches('/'), "" | "/v1")
+            && paths.contains(&url.path().trim_end_matches('/'))
     })
 }
 
@@ -58,11 +62,7 @@ fn matches_model(model: &str, alias: &str, compact_date: bool) -> bool {
             .strip_prefix(alias)
             .and_then(|suffix| suffix.strip_prefix('-'))
             .is_some_and(|date| {
-                let (length, format) = if compact_date {
-                    (8, "%Y%m%d")
-                } else {
-                    (10, "%Y-%m-%d")
-                };
+                let length = if compact_date { 8 } else { 10 };
                 date.len() == length
                     && date.bytes().enumerate().all(|(index, byte)| {
                         if !compact_date && matches!(index, 4 | 7) {
@@ -71,8 +71,24 @@ fn matches_model(model: &str, alias: &str, compact_date: bool) -> bool {
                             byte.is_ascii_digit()
                         }
                     })
-                    && chrono::NaiveDate::parse_from_str(date, format).is_ok()
+                    && is_calendar_date(date.as_bytes(), compact_date)
             })
+}
+
+/// Whether the already shape-checked `YYYYMMDD` or `YYYY-MM-DD` digits name
+/// a proleptic Gregorian day.
+fn is_calendar_date(date: &[u8], compact_date: bool) -> bool {
+    let number = |range: std::ops::Range<usize>| {
+        date[range]
+            .iter()
+            .fold(0u32, |value, digit| value * 10 + u32::from(digit - b'0'))
+    };
+    let (month, day) = if compact_date {
+        (4..6, 6..8)
+    } else {
+        (5..7, 8..10)
+    };
+    crate::utils::timestamp::is_valid_date(i64::from(number(0..4)), number(month), number(day))
 }
 
 fn invalid(model: &str, message: &str) -> IronCrewError {
@@ -157,31 +173,56 @@ pub(crate) fn openai<'a>(
     })
 }
 
-/// The Messages adapter implements manual thinking, not output_config.effort.
+pub(super) fn anthropic_adaptive(base_url: &str, model: &str) -> bool {
+    canonical_host(base_url, "api.anthropic.com")
+        && catalog::ANTHROPIC_ADAPTIVE_ONLY
+            .iter()
+            .any(|alias| matches_model(model, alias, true))
+}
+
+/// Native schema output and effort are available on the current Claude models.
+pub(super) fn anthropic_native_output(base_url: &str, model: &str) -> bool {
+    canonical_host(base_url, "api.anthropic.com")
+        && [
+            "claude-haiku-5-5",
+            "claude-sonnet-5-5",
+            "claude-opus-5-5",
+            "claude-fable-5-2",
+        ]
+        .iter()
+        .any(|alias| matches_model(model, alias, true))
+}
+
 pub(crate) fn anthropic(
     base_url: &str,
     request: &ChatRequest,
     budget: Option<u32>,
     has_tools: bool,
 ) -> Result<()> {
-    if request.reasoning_effort.is_some() {
-        return Err(invalid(
-            &request.model,
-            "reasoning_effort is not supported by the anthropic adapter; use thinking_budget on a model supporting manual thinking",
-        ));
-    }
-    let adaptive_only = canonical_host(base_url, "api.anthropic.com")
-        && catalog::ANTHROPIC_ADAPTIVE_ONLY
-            .iter()
-            .any(|alias| matches_model(&request.model, alias, true));
+    let adaptive_only = anthropic_adaptive(base_url, &request.model);
     if budget.is_some() && adaptive_only {
         return Err(invalid(
             &request.model,
-            "thinking_budget is unsupported: this model requires adaptive thinking, which this adapter does not implement",
+            "thinking_budget is unsupported with adaptive thinking; set agent reasoning_effort instead",
         ));
+    }
+    if let Some(effort) = request.reasoning_effort.as_deref() {
+        if !anthropic_native_output(base_url, &request.model) {
+            return Err(invalid(
+                &request.model,
+                "reasoning_effort requires a supported adaptive-thinking Claude model; use thinking_budget on a manual-thinking model",
+            ));
+        }
+        if !matches!(effort, "low" | "medium" | "high" | "xhigh" | "max") {
+            return Err(invalid(
+                &request.model,
+                "adaptive reasoning_effort must be low, medium, high, xhigh, or max",
+            ));
+        }
     }
     if (budget.is_some() || adaptive_only)
         && !has_tools
+        && !anthropic_native_output(base_url, &request.model)
         && matches!(
             request.response_format,
             Some(crate::engine::agent::ResponseFormat::JsonSchema { .. })

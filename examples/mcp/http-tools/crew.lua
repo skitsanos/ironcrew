@@ -7,7 +7,7 @@
 local crew = Crew.new({
     goal     = "Use an HTTP MCP server to perform a task",
     provider = "openai",
-    model    = "gpt-5.6-luna",
+    model    = "gpt-6-luna",
 
     mcp_servers = {
         myapi = {

@@ -437,6 +437,11 @@ extensions are never writable.
 
 ## MCP Tools
 
+MCP discovery requires unique server-local names across all pages and unique
+composed names across the complete crew registry. A collision fails discovery
+before any MCP tool is registered and closes the new connections. See
+[tool naming](crews.md#tool-naming) for collision examples and migration guidance.
+
 When a crew configures `mcp_servers`, each tool exported by a connected MCP
 server is registered in IronCrew's tool registry under the canonical name
 `mcp__<server>__<tool>` (see `src/mcp/config.rs`). Agents list them in their
@@ -557,7 +562,7 @@ from inside custom tools.
 |----------------------|----------|-------------|
 | `env(name)`          | string or nil | Read an environment variable (see security note below) |
 | `uuid4()`            | string   | Generate a random UUID v4 |
-| `now_rfc3339()`      | string   | Current UTC time in RFC 3339 format |
+| `now_rfc3339()`      | string   | Current UTC time in RFC 3339 format with a `+00:00` offset and no fraction for a whole second, otherwise 3, 6 or 9 fraction digits (`2026-01-02T03:04:05.120+00:00`) |
 | `now_unix_ms()`      | number   | Current UTC time as Unix milliseconds |
 | `json_parse(str)`    | value    | Parse a JSON string into a Lua value |
 | `json_stringify(val)` | string  | Serialize a Lua value to JSON |

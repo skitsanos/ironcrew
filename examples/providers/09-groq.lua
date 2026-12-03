@@ -1,11 +1,11 @@
 -- Groq via OpenAI-compat endpoint
--- Model: llama-3.3-70b-versatile (fast inference)
+-- Model: qwen/qwen3.8-27b (fast inference)
 -- Requires: GROQ_API_KEY
 
 local crew = Crew.new({
     goal = "Verify Groq via OpenAI compat",
     provider = "openai",
-    model = "llama-3.3-70b-versatile",
+    model = "qwen/qwen3.8-27b",
     base_url = "https://api.groq.com/openai/v1",
 })
 
@@ -21,4 +21,5 @@ crew:add_task({
     agent = "assistant",
 })
 
+if IRONCREW_MODE == "validate" then return end
 crew:run()

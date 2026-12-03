@@ -1,11 +1,11 @@
 -- Google Gemini via OpenAI-compat endpoint
--- Model: gemini-2.5-flash
+-- Model: gemini-4-hydrogen
 -- Requires: GEMINI_API_KEY
 
 local crew = Crew.new({
     goal = "Verify Gemini via OpenAI compat",
     provider = "openai",
-    model = "gemini-2.5-flash",
+    model = "gemini-4-hydrogen",
     base_url = "https://generativelanguage.googleapis.com/v1beta/openai",
 })
 
@@ -21,4 +21,5 @@ crew:add_task({
     agent = "assistant",
 })
 
+if IRONCREW_MODE == "validate" then return end
 crew:run()

@@ -1,5 +1,5 @@
 import copy
-from datetime import date
+from datetime import timedelta
 import json
 import os
 from pathlib import Path
@@ -30,7 +30,7 @@ def usage(live=False):
 class PlanTests(unittest.TestCase):
     def test_fixed_envelope_and_latest_alias(self):
         result = plan(today=PRICING_DATE)
-        self.assertEqual(result["model"], "gpt-5.6-luna")
+        self.assertEqual(result["model"], "gpt-6-luna")
         self.assertEqual(result["limits"]["total_tokens"], 40000)
         self.assertEqual(result["limits"]["generation_requests"], 47)
         self.assertEqual(result["pricing"]["estimated_upper_bound_usd"], "0.12")
@@ -42,9 +42,9 @@ class PlanTests(unittest.TestCase):
                 plan(value)
 
     def test_pricing_expiry_is_explicit(self):
-        self.assertFalse(plan(today=date(2026, 10, 22))["pricing"]["fresh"])
-        self.assertFalse(plan(today=date(2026, 9, 20))["pricing"]["fresh"])
-        self.assertTrue(plan(today=date(2026, 10, 21))["pricing"]["fresh"])
+        self.assertFalse(plan(today=PRICING_DATE + timedelta(days=31))["pricing"]["fresh"])
+        self.assertFalse(plan(today=PRICING_DATE - timedelta(days=1))["pricing"]["fresh"])
+        self.assertTrue(plan(today=PRICING_DATE + timedelta(days=30))["pricing"]["fresh"])
 
     def test_request_bound_tracks_default_tool_round_contract(self):
         source = (ROOT / "src/engine/crew.rs").read_text()
@@ -75,7 +75,7 @@ class PrivacyAndConfigTests(unittest.TestCase):
     def test_expired_prices_block_before_credentials(self):
         with patch.dict(os.environ, {"IRONCREW_LIVE_SMOKE": "1"}, clear=True), \
                 patch.object(smoke, "runtime_environment") as env:
-            result, code = smoke.execute(Path("missing"), plan(today=date(2027, 1, 1)), "live")
+            result, code = smoke.execute(Path("missing"), plan(today=PRICING_DATE + timedelta(days=31)), "live")
             self.assertEqual((code, result["reason"]), (1, "pricing_review_expired"))
             env.assert_not_called()
 

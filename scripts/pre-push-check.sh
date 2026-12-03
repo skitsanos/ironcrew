@@ -67,6 +67,12 @@ if [[ -n "$(git status --porcelain=v1 --untracked-files=all)" ]]; then
   exit 1
 fi
 
+# IC-059: bind the receipt to the clean tree observed before the first check.
+# The push hook accepts only that tree, so a commit made during the run cannot
+# inherit a receipt for code the earlier checks never saw.
+gate_start_tree=$(git rev-parse --verify 'HEAD^{tree}')
+gate_started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
 run "latest-stable tool and dependency refresh" \
   ./scripts/refresh-develop-dependencies.sh
 if [[ -n "$(git status --porcelain=v1 --untracked-files=all)" ]]; then
@@ -107,6 +113,13 @@ fi
 export CARGO_INCREMENTAL=0
 export CARGO_PROFILE_DEV_DEBUG=0
 
+# IC-060: CI sets RUSTFLAGS=-Dwarnings for every job, so a warning on any cfg
+# path (for example dead code only without the postgres feature) fails CI.
+# Apply the same value to every Rust step below. Cargo ignores RUSTFLAGS when
+# CARGO_ENCODED_RUSTFLAGS is set, and CI sets no rustdoc flags.
+unset CARGO_ENCODED_RUSTFLAGS CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS
+export RUSTFLAGS=-Dwarnings
+
 git status --porcelain=v1 -z --untracked-files=all >"$scratch_root/worktree-before"
 
 # Fail before expensive gates if the required database coverage cannot run.
@@ -128,6 +141,7 @@ run "chat UI production bundle" \
 
 run "Rust formatting" cargo fmt --all -- --check
 run "Rust no-default-features build" cargo build --no-default-features
+run "Rust no-default-features binary Clippy" cargo clippy --no-default-features --bin ironcrew -- -D warnings
 run "Rust all-target Clippy" cargo clippy --all-targets -- -D warnings
 # Database targets share destructive fixtures; run them only in the serial gate.
 run "Rust all-target tests" \
@@ -172,6 +186,11 @@ if ! cmp -s "$scratch_root/worktree-before" "$scratch_root/worktree-after"; then
   git status --short >&2
   exit 1
 fi
+
+# The hook verifies this receipt instead of rerunning the gate inside `git push`,
+# whose idle SSH session the hosting provider closes long before the gate ends.
+run "gate receipt for the validated tree" \
+  bun --no-env-file "$repo_root/scripts/gate_receipt.ts" write "$gate_start_tree" "$gate_started"
 
 printf '%s\n' \
   'pre-push: every locally reproducible CI gate passed.' \

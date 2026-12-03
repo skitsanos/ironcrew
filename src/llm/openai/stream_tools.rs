@@ -10,6 +10,7 @@ struct PendingToolCall {
     id: String,
     name: String,
     arguments: String,
+    gemini_signature: String,
     announced: bool,
 }
 
@@ -24,6 +25,31 @@ pub(super) struct StreamToolCalls {
 }
 
 impl StreamToolCalls {
+    pub(super) fn record_gemini_signature(
+        &mut self,
+        delta: &Value,
+        stored_bytes: &mut usize,
+        byte_limit: usize,
+    ) -> Result<()> {
+        if let Some(signature) = super::replay::gemini_signature(delta) {
+            let index = delta["index"].as_u64().unwrap_or(0) as usize;
+            let stored = &mut self.pending.entry(index).or_default().gemini_signature;
+            if stored != signature {
+                bounded_push(stored, signature, stored_bytes, byte_limit)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn gemini_blocks(&self) -> impl Iterator<Item = Value> + '_ {
+        self.pending
+            .values()
+            .filter(|pending| !pending.gemini_signature.is_empty() && !pending.id.is_empty())
+            .map(|pending| {
+                super::replay::gemini_block(&pending.gemini_signature, Some(&pending.id))
+            })
+    }
+
     pub(super) fn apply_delta(
         &mut self,
         delta: &Value,
@@ -119,6 +145,34 @@ mod tests {
             .apply_delta(&json!({"index": 0, "id": "call-1"}), &mut used, 1024)
             .unwrap();
         assert_eq!(second.start, Some(("call-1".into(), "search".into())));
+    }
+
+    #[test]
+    fn gemini_signature_can_arrive_before_the_call_id_and_consumes_the_budget() {
+        let mut calls = StreamToolCalls::default();
+        let mut used = 0;
+        let signature =
+            json!({"index": 1, "extra_content":{"google":{"thought_signature":"opaque"}}});
+        assert!(
+            calls
+                .record_gemini_signature(&signature, &mut used, 5)
+                .is_err()
+        );
+        calls
+            .record_gemini_signature(&signature, &mut used, 64)
+            .unwrap();
+        calls
+            .apply_delta(
+                &json!({"index":1,"id":"call","function":{"name":"lookup"}}),
+                &mut used,
+                64,
+            )
+            .unwrap();
+        assert_eq!(used, "opaque".len() + "call".len() + "lookup".len());
+        assert_eq!(
+            calls.gemini_blocks().collect::<Vec<_>>(),
+            vec![super::super::replay::gemini_block("opaque", Some("call"))]
+        );
     }
 
     #[test]

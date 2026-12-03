@@ -87,7 +87,7 @@ If a `config.lua` file exists at the project root, it is auto-loaded before
 -- config.lua
 return {
     provider = "anthropic",
-    model = "claude-haiku-4-5",
+    model = "claude-haiku-5-5",
     max_concurrent = 4,
 }
 ```
@@ -264,10 +264,10 @@ When executing a task, the model is resolved through a priority chain:
 
 ```lua
 local crew = Crew.new({
-    model = "gpt-5.6-luna",        -- default fallback
+    model = "gpt-6-luna",        -- default fallback
     models = {
-        task_execution = "gpt-5.6-terra",
-        collaboration = "gpt-5.6-luna",
+        task_execution = "gpt-6.2-sol",
+        collaboration = "gpt-6-luna",
     },
 })
 ```

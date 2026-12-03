@@ -1,5 +1,5 @@
 -- OpenAI Responses API — basic
--- Model: gpt-5.6-luna
+-- Model: gpt-6-luna
 -- Omitted effort defaults to low, including when function tools are present.
 -- Requires: OPENAI_API_KEY
 -- Optional shared run ceiling:
@@ -9,7 +9,7 @@
 local crew = Crew.new({
     goal = "Verify OpenAI Responses API works",
     provider = "openai-responses",
-    model = "gpt-5.6-luna",
+    model = "gpt-6-luna",
 })
 
 crew:add_agent(Agent.new({

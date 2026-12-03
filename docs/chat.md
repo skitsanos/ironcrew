@@ -1,8 +1,8 @@
-# Chat & Conversations (Phase 1)
+# Chat & Conversations
 
-Phase 1 Human-in-the-Loop turns IronCrew's existing `crew:conversation({...})`
-primitive into a first-class chat runtime — you drive it interactively from
-the terminal or over HTTP, with the same shared state and persistence layer.
+Use IronCrew's `crew:conversation({...})` runtime interactively from the
+terminal or over HTTP. Both entry points use the same conversation and
+persistence layer.
 
 [Run token budgets](token-budgets.md) are opt-in. CLI chat shares one execution
 budget; standalone HTTP messages each receive a fresh budget exposed through
@@ -41,7 +41,7 @@ the crew is always declared, but any one-shot `crew:run()` only fires in
 run mode:
 
 ```lua
-local crew = Crew.new({ goal = "...", provider = "openai", model = "gpt-5.6-luna" })
+local crew = Crew.new({ goal = "...", provider = "openai", model = "gpt-6-luna" })
 crew:add_agent(Agent.new({ name = "tutor", goal = "..." }))
 
 crew:add_task({ name = "demo", agent = "tutor", description = "..." })

@@ -1,15 +1,7 @@
 use serde_json::Value;
 
-use crate::engine::agent::ResponseFormat;
-use crate::llm::provider::{ChatRequest, ChatResponse, ToolCallFunction, ToolCallRequest};
+use crate::llm::provider::{ChatResponse, ToolCallFunction, ToolCallRequest};
 use crate::utils::error::{IronCrewError, Result};
-
-pub(super) fn structured_output_tool_name(request: &ChatRequest) -> Option<&str> {
-    match request.response_format.as_ref() {
-        Some(ResponseFormat::JsonSchema { name, .. }) => Some(name),
-        _ => None,
-    }
-}
 
 pub(super) fn parse_anthropic_response(
     resp: &Value,

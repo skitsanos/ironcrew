@@ -10,7 +10,7 @@
 local crew = Crew.new({
     goal = "Demonstrate agent collaboration and messaging",
     provider = "openai",
-    model = env("OPENAI_MODEL") or "gpt-5.6-luna",
+    model = env("OPENAI_MODEL") or "gpt-6-luna",
     base_url = env("OPENAI_BASE_URL"),
 })
 

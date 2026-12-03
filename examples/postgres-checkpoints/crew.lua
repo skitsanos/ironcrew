@@ -7,7 +7,7 @@
 local crew = Crew.new({
     goal = "Analyze a topic and checkpoint each stage",
     provider = "openai",
-    model = env("OPENAI_MODEL") or "gpt-5.6-luna",
+    model = env("OPENAI_MODEL") or "gpt-6-luna",
 })
 
 crew:add_agent({ name = "analyst", goal = "Produce a short structured analysis" })

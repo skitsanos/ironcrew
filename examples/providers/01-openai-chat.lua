@@ -1,12 +1,12 @@
 -- OpenAI Chat Completions API — baseline test
--- Model: gpt-5.6-luna (cost-effective)
+-- Model: gpt-6-luna (cost-effective)
 -- Omitted effort defaults to low; function tools select none on Chat Completions.
 -- Requires: OPENAI_API_KEY
 
 local crew = Crew.new({
     goal = "Verify OpenAI Chat Completions API works",
     provider = "openai",
-    model = "gpt-5.6-luna",
+    model = "gpt-6-luna",
 })
 
 crew:add_agent(Agent.new({

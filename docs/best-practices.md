@@ -26,11 +26,11 @@ stays focused on workflow logic:
 -- config.lua
 return {
     provider = "anthropic",
-    model = "claude-haiku-4-5",
+    model = "claude-haiku-5-5",
     max_concurrent = 4,
     models = {
-        task_execution = "claude-haiku-4-5",
-        collaboration_synthesis = "claude-sonnet-4-5",
+        task_execution = "claude-haiku-5-5",
+        collaboration_synthesis = "claude-sonnet-5-5",
     },
 }
 ```
@@ -65,7 +65,7 @@ long system prompts increase token costs on every request.
 
 **Temperature.** Set `temperature` low (0.1-0.3) for deterministic extraction tasks
 and higher (0.5-0.8) for creative generation. The default is provider-dependent.
-For `gpt-5.6-luna`, omit `temperature` and use the provider default.
+For `gpt-6-luna`, omit `temperature` and use the provider default.
 
 ## Task Design
 
@@ -179,11 +179,11 @@ Tasks in the same dependency phase execute in parallel. A concurrency semaphore
 always applies — crew `max_concurrent` > `IRONCREW_DEFAULT_MAX_CONCURRENT` env
 var > default of 4. This prevents resource exhaustion in phases with many tasks.
 
-**Model routing.** Use efficient models (`gpt-5.6-luna`, `gemini-2.5-flash`) for simple
+**Model routing.** Use efficient models (`gpt-6-luna`, `gemini-4-hydrogen`) for simple
 tasks and reserve capable models for reasoning. Set `models` on the crew or
 `model` on individual agents and tasks.
 
-When `gpt-5.6-luna` is effective, omit explicit `temperature` values. Luna
+When `gpt-6-luna` is effective, omit explicit `temperature` values. Luna
 accepts only its provider default, and IronCrew forwards configured values
 rather than silently discarding an unsupported non-default setting.
 
@@ -200,9 +200,9 @@ LLM output as it arrives. When reasoning-capable providers are used
 reasoning deltas stream dim to stderr so you can watch the model's thought
 process unfold.
 
-**Reasoning/thinking.** For complex reasoning tasks, use
-`provider = "anthropic"` with `thinking_budget` or
-`provider = "openai-responses"` with `reasoning_effort = "medium"`. Both capture
+**Reasoning/thinking.** For complex reasoning tasks, set agent
+`reasoning_effort = "medium"` with the Anthropic or OpenAI Responses provider.
+Both capture
 the reasoning in the run record for later inspection. Reasoning tokens count as
 output tokens and add cost, so reserve these for tasks that actually benefit
 from deeper thinking.
@@ -430,7 +430,7 @@ execution flow.
 **`.dockerignore`.** The project includes a `.dockerignore` that excludes `target/`,
 `.git/`, `.env`, `docs/`, and other non-essential files from the build context.
 
-**Multi-arch builds.** The Dockerfile pins Rust `1.99.1`, builds with
+**Multi-arch builds.** The Dockerfile pins Rust `1.100.1`, builds with
 `--locked`, and uses `debian:13-slim` for the runtime. Build for multiple
 architectures with:
 

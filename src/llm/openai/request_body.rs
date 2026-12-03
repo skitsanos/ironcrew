@@ -7,8 +7,8 @@ impl OpenAiProvider {
         request: &ChatRequest,
         tools: Option<&[ToolSchema]>,
     ) -> Result<Value> {
-        let options =
-            self.resolve_options(request, tools.is_some_and(|tools| !tools.is_empty()))?;
+        let has_tools = tools.is_some_and(|tools| !tools.is_empty());
+        let options = self.resolve_options(request, has_tools)?;
         let messages: Vec<Value> = request
             .messages
             .iter()
@@ -44,6 +44,7 @@ impl OpenAiProvider {
                 if let Some(ref tool_calls) = m.tool_calls {
                     msg["tool_calls"] = serde_json::to_value(tool_calls).unwrap_or_default();
                 }
+                self.replay.apply(m, &mut msg, has_tools);
                 msg
             })
             .collect();

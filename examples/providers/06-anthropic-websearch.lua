@@ -1,12 +1,11 @@
 -- Anthropic native — server-side web_search tool
--- Model: claude-haiku-4-5
+-- Model: claude-haiku-5-5
 -- Requires: ANTHROPIC_API_KEY
 
 local crew = Crew.new({
     goal = "Verify Anthropic server-side web_search",
     provider = "anthropic",
-    model = "claude-haiku-4-5-20251001",
-    api_key = env("ANTHROPIC_API_KEY"),
+    model = "claude-haiku-5-5",
     server_tools = { "web_search" },
     web_search_max_uses = 3,
 })
@@ -23,4 +22,5 @@ crew:add_task({
     agent = "researcher",
 })
 
+if IRONCREW_MODE == "validate" then return end
 crew:run()

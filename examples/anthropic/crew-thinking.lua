@@ -1,21 +1,20 @@
--- Anthropic Claude with extended thinking
+-- Anthropic Claude with adaptive thinking
 --
--- Demonstrates Claude's chain-of-thought reasoning via thinking budget.
--- The thinking process is internal — only the final answer appears in output.
+-- Claude selects its thinking budget. The agent sets the effort level.
+-- Available reasoning summaries stream separately from the answer.
 -- Requires ANTHROPIC_API_KEY in .env or environment.
 
 local crew = Crew.new({
     goal = "Solve a complex reasoning problem using extended thinking",
     provider = "anthropic",
-    model = "claude-sonnet-4-5-20250929",
-    api_key = env("ANTHROPIC_API_KEY"),
-    thinking_budget = 5000,
+    model = "claude-sonnet-5-5",
     stream = true,  -- watch the reasoning unfold in real-time on stderr
 })
 
 crew:add_agent(Agent.new({
     name = "thinker",
     goal = "Solve complex problems with careful step-by-step reasoning",
+    reasoning_effort = "medium",
     capabilities = { "reasoning", "math", "logic" },
     system_prompt = "You are a careful problem solver. Think through each step methodically.",
 }))
@@ -37,4 +36,5 @@ Who has which pet and what is their favorite color? Present the answer as a tabl
     agent = "thinker",
 })
 
+if IRONCREW_MODE == "validate" then return end
 crew:run()

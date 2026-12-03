@@ -2,6 +2,23 @@ use super::*;
 use crate::engine::agent::ResponseFormat;
 
 impl AnthropicProvider {
+    pub(super) fn structured_output_tool_name<'a>(
+        &self,
+        request: &'a ChatRequest,
+    ) -> Option<&'a str> {
+        match request.response_format.as_ref() {
+            Some(ResponseFormat::JsonSchema { name, .. })
+                if !super::super::capabilities::anthropic_native_output(
+                    &self.base_url,
+                    &request.model,
+                ) =>
+            {
+                Some(name)
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn build_body(
         &self,
         request: &ChatRequest,
@@ -137,7 +154,9 @@ impl AnthropicProvider {
         }
 
         // Explicit supported settings are preserved; unsupported values fail above.
-        if let Some(temp) = request.temperature {
+        if let Some(temp) = request.temperature
+            && !super::super::capabilities::anthropic_native_output(&self.base_url, &request.model)
+        {
             body["temperature"] = json!(temp);
         }
 
@@ -147,6 +166,9 @@ impl AnthropicProvider {
                 "type": "enabled",
                 "budget_tokens": budget,
             });
+        } else if let Some(effort) = &request.reasoning_effort {
+            body["thinking"] = json!({"type": "adaptive"});
+            body["output_config"]["effort"] = json!(effort);
         }
 
         // 5. Map user-defined tools
@@ -183,12 +205,16 @@ impl AnthropicProvider {
             }
         }
 
-        // 7. Structured output. The Messages API has no `response_format`, so a
-        // JSON Schema is enforced by defining a single-purpose tool and forcing
-        // the model to call it. `JsonObject`/`Text` have no schema to bind and
-        // are steered through the system prompt instead (see `build_system`).
+        // 7. Prefer native JSON output on current Claude models. Older
+        // models and compatible endpoints retain the schema-tool contract.
         let has_other_tools = !tools_json.is_empty();
         let schema_tool = match request.response_format {
+            Some(ResponseFormat::JsonSchema { ref schema, .. })
+                if self.structured_output_tool_name(request).is_none() =>
+            {
+                body["output_config"]["format"] = json!({"type": "json_schema", "schema": schema});
+                None
+            }
             Some(ResponseFormat::JsonSchema {
                 ref name,
                 ref schema,
@@ -217,5 +243,34 @@ impl AnthropicProvider {
         }
 
         Ok(body)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn current_claude_uses_adaptive_effort_and_native_schema_without_forced_tools() {
+        let provider = AnthropicProvider::new("offline".into(), None, AnthropicConfig::default());
+        let schema = json!({"type":"object", "properties":{"answer":{"type":"string"}}, "required":["answer"], "additionalProperties":false});
+        let agent = crate::engine::agent::Agent {
+            reasoning_effort: Some("medium".into()),
+            temperature: Some(1.0),
+            response_format: Some(crate::engine::agent::ResponseFormat::JsonSchema {
+                name: "answer".into(),
+                schema: schema.clone(),
+            }),
+            ..Default::default()
+        };
+        let request = agent.chat_request("claude-sonnet-5-5".into(), vec![]);
+        let body = provider.build_body(&request, None).unwrap();
+        assert_eq!(body["thinking"], json!({"type":"adaptive"}));
+        assert_eq!(body["output_config"]["effort"], "medium");
+        assert_eq!(body["output_config"]["format"]["schema"], schema);
+        assert!(body.get("temperature").is_none());
+        assert!(body.get("tools").is_none());
+        assert!(body.get("tool_choice").is_none());
+        assert_eq!(provider.structured_output_tool_name(&request), None);
     }
 }

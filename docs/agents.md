@@ -61,12 +61,12 @@ not need to call `crew:add_agent()` for file-based agents.
 | `before_task`     | function          | no       | nil                                | Hook called before each task execution (see below)    |
 | `after_task`      | function          | no       | nil                                | Hook called after each task execution (see below)     |
 
-> **GPT-5.6 Luna temperature:** Luna accepts only its provider-default
-> temperature. Omit `temperature` whenever `gpt-5.6-luna` is the effective
+> **GPT-6 Luna temperature:** Luna accepts only its provider-default
+> temperature. Omit `temperature` whenever `gpt-6-luna` is the effective
 > model, or use its default `1`. IronCrew rejects non-default values locally;
 > it does not silently discard them.
 
-> **GPT-5.6 Luna tools:** Chat Completions rejects Luna function tools while
+> **GPT-6 Luna tools:** Chat Completions rejects Luna function tools while
 > reasoning is enabled. When an agent has tools, IronCrew explicitly sends
 > `reasoning_effort = "none"`; use `openai-responses` for an explicitly
 > reasoning-oriented OpenAI task.
@@ -75,9 +75,9 @@ not need to call `crew:add_agent()` for file-based agents.
 > agent's requests. On `openai-responses` it maps to `reasoning.effort`; on the
 > plain `openai` provider it is forwarded as `reasoning_effort`, except that an
 > agent with tools on Luna may only set `"none"` (any other value fails
-> construction or the request, pointing at `openai-responses`). The `anthropic`
-> provider rejects it outright — its equivalent is the crew-level
-> `thinking_budget`. Nothing is ever silently dropped.
+> construction or the request, pointing at `openai-responses`). With current
+> Claude models on the built-in Anthropic endpoint, agent effort maps to
+> `output_config.effort` for adaptive thinking.
 
 On the official OpenAI endpoint, omitted Luna effort is `low` (`none` when
 Chat Completions function tools require it). `minimal` is not supported by
@@ -136,11 +136,11 @@ they express it differently:
 |----------|-----------|
 | `openai` (Chat Completions) | Native top-level `response_format` |
 | `openai-responses` | Native `text.format` (json_schema / json_object / text) |
-| `anthropic` | `json_schema` is enforced by defining a single-purpose tool and forcing the model to call it; the tool input is returned as the task output |
+| `anthropic` | Current Claude models use native `output_config.format` for `json_schema`. Other supported models can return a schema tool's input as the task output |
 
-Because Anthropic enforces a schema through a forced tool call, an agent using
-`json_schema` on that provider spends one tool definition on the schema. Its own
-tools continue to work normally, and their calls are unaffected.
+For native Claude structured outputs, follow Anthropic's supported JSON Schema
+subset. Models that use the schema-tool mechanism require an extra tool
+definition. See the [provider guide](providers.md#adaptive-thinking).
 
 ## Agent Selection Heuristics
 
@@ -210,7 +210,7 @@ resolution chain):
 crew:add_agent(Agent.new({
     name = "deep_thinker",
     goal = "Perform complex reasoning tasks",
-    model = "gpt-5.6-terra",      -- uses gpt-5.6-terra even if crew default is gpt-5.6-luna
+    model = "gpt-6.2-sol",      -- uses gpt-6.2-sol even if crew default is gpt-6-luna
     temperature = 0.2,
 }))
 ```

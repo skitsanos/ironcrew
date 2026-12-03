@@ -1,12 +1,11 @@
 -- Anthropic native Messages API — baseline
--- Model: claude-haiku-4-5 (cheapest current Haiku)
+-- Model: claude-haiku-5-5 (cheapest current Haiku)
 -- Requires: ANTHROPIC_API_KEY
 
 local crew = Crew.new({
     goal = "Verify Anthropic native provider",
     provider = "anthropic",
-    model = "claude-haiku-4-5-20251001",
-    api_key = env("ANTHROPIC_API_KEY"),
+    model = "claude-haiku-5-5",
 })
 
 crew:add_agent(Agent.new({
@@ -21,4 +20,5 @@ crew:add_task({
     agent = "assistant",
 })
 
+if IRONCREW_MODE == "validate" then return end
 crew:run()

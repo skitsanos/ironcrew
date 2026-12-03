@@ -2,12 +2,12 @@
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-MODEL = "gpt-5.6-luna"
+MODEL = "gpt-6-luna"
 RUN_TOKENS = 10_000
 OUTPUT_TOKENS = 1_024
 TIMEOUT_SECONDS = 300
 CAPTURE_BYTES = 1024 * 1024
-PRICING_DATE = date(2026, 9, 21)
+PRICING_DATE = date(2026, 12, 3)
 PRICE_EXPIRY_DAYS = 30
 CASES = (
     {"id": "cli-basic", "fixture": "basic.lua", "transport": "cli", "max_requests": 1},
@@ -22,8 +22,8 @@ def plan(budget: str = "0.15", *, today: date | None = None) -> dict:
         approval = Decimal(budget)
     except InvalidOperation:
         raise ValueError("invalid spending estimate ceiling") from None
-    # $3/M exceeds current native short-context Fast output ($2.40/M) and
-    # cache-write ($0.50/M) prices, even pricing every token as output.
+    # Price every token above the published short-context output and
+    # cache-write rates for this model.
     upper = Decimal(RUN_TOKENS * len(CASES)) * Decimal(3) / Decimal(1_000_000)
     if not approval.is_finite() or not upper <= approval <= Decimal("0.15"):
         raise ValueError("spending estimate ceiling must cover $0.12 and cannot exceed $0.15")

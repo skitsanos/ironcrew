@@ -70,6 +70,6 @@ of a coordinator-driven multi-agent pattern.
 | Variable                  | Default                                                        | Purpose                              |
 | ------------------------- | -------------------------------------------------------------- | ------------------------------------ |
 | `GEMINI_API_KEY`          | —                                                              | Provider credential                  |
-| `GEMINI_MODEL`            | `gemini-2.5-flash`                                             | Override the default model           |
+| `GEMINI_MODEL`            | `gemini-4-hydrogen`                                             | Override the default model           |
 | `GEMINI_BASE_URL`         | `https://generativelanguage.googleapis.com/v1beta/openai`      | Override the provider endpoint       |
 | `IRONCREW_MAX_FLOW_DEPTH` | `5`                                                            | Shared depth cap for nested calls    |

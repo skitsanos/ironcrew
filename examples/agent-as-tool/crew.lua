@@ -19,11 +19,12 @@
     you need a multi-step flow with task dependencies.
 ]]
 
+local runtime = IRONCREW_MODE ~= "validate"
 local crew = Crew.new({
     goal     = "Answer research questions by delegating to specialists",
     provider = "openai",
-    model    = env("GEMINI_MODEL") or "gemini-2.5-flash",
-    base_url = env("GEMINI_BASE_URL")
+    model    = runtime and env("GEMINI_MODEL") or "gemini-4-hydrogen",
+    base_url = runtime and env("GEMINI_BASE_URL")
                or "https://generativelanguage.googleapis.com/v1beta/openai",
 })
 
@@ -79,6 +80,7 @@ crew:add_task({
     description = question,
 })
 
+if IRONCREW_MODE == "validate" then return end
 local results = crew:run()
 
 for _, r in ipairs(results) do
