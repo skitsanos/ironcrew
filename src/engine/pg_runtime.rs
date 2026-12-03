@@ -73,10 +73,10 @@ pub(crate) async fn connect_pool(
     }
 }
 
-/// Oldest PostgreSQL major IronCrew accepts. Policy: the two most recent
-/// PostgreSQL major releases are supported; this floor advances only at an
-/// IronCrew major release and is listed in that release's breaking changes.
-pub(crate) const MINIMUM_POSTGRES_MAJOR: u32 = 17;
+/// Oldest PostgreSQL major IronCrew accepts. Each IronCrew major selects
+/// its floor from the two latest stable majors at release time and retains
+/// that floor throughout its lifetime.
+pub(crate) const MINIMUM_POSTGRES_MAJOR: u32 = 18;
 
 /// Apply the support-window floor to a `server_version_num` value.
 pub(crate) fn check_postgres_version_num(version_num: i32) -> Result<()> {
@@ -86,8 +86,7 @@ pub(crate) fn check_postgres_version_num(version_num: i32) -> Result<()> {
         let major = version_num / 10_000;
         let minor = version_num % 10_000;
         return Err(IronCrewError::Validation(format!(
-            "PostgreSQL {MINIMUM_POSTGRES_MAJOR}+ is required (IronCrew supports the two most \
-             recent PostgreSQL major releases); connected server reports version {major}.{minor}. \
+            "PostgreSQL {MINIMUM_POSTGRES_MAJOR}+ is required for this IronCrew major release; connected server reports version {major}.{minor}. \
              Upgrade the database server before starting IronCrew against it."
         )));
     }
@@ -123,13 +122,16 @@ mod tests {
 
     #[test]
     fn version_floor_rejects_below_minimum_and_names_the_policy() {
-        let error = check_postgres_version_num(160_009).unwrap_err().to_string();
-        assert!(error.contains("PostgreSQL 17+"), "{error}");
-        assert!(error.contains("two most recent"), "{error}");
-        assert!(error.contains("version 16.9"), "{error}");
-        assert!(check_postgres_version_num(170_000).is_ok());
-        assert!(check_postgres_version_num(180_006).is_ok());
-        assert_eq!(MINIMUM_POSTGRES_MAJOR, 17);
+        let error = check_postgres_version_num(170_012).unwrap_err().to_string();
+        assert!(error.contains("PostgreSQL 18+"), "{error}");
+        assert!(
+            error.contains("required for this IronCrew major release"),
+            "{error}"
+        );
+        assert!(error.contains("version 17.12"), "{error}");
+        assert!(check_postgres_version_num(180_000).is_ok());
+        assert!(check_postgres_version_num(190_000).is_ok());
+        assert_eq!(MINIMUM_POSTGRES_MAJOR, 18);
     }
 
     #[test]

@@ -15,14 +15,14 @@ describe("PostgreSQL documentation requirements", () => {
   test.each([
     "PostgreSQL 15+ required", "PostgreSQL 15 or newer is required",
     "PostgreSQL 16 or later", "PostgreSQL\n15+ schema", "The 15+ requirement",
-    "PostgreSQL 16 and newer",
+    "PostgreSQL 17 and newer", "PostgreSQL 17+ required",
   ])("rejects stale requirement: %s", (text) => {
-    expect(staleRequirements(text, 17).length).toBeGreaterThan(0);
+    expect(staleRequirements(text, 18).length).toBeGreaterThan(0);
   });
 
   test("preserves historical receipts and upgrade instructions", () => {
     expect(staleRequirements("PostgreSQL 15.18 acceptance passed on 2026-08-11. " +
-      "Upgrade PostgreSQL 15/16 deployments. Requires PostgreSQL 17+.", 17)).toEqual([]);
+      "Upgrade deployments on majors 15 through 17. Requires PostgreSQL 18+.", 18)).toEqual([]);
   });
 
   test("current requirement docs agree with the runtime floor", async () => {
