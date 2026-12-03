@@ -2,7 +2,7 @@
 
 **Build AI agent teams that work together.** IronCrew is a lightweight, high-performance framework for orchestrating multi-agent AI workflows. Write your agents, tasks, and logic in Lua — IronCrew handles parallel execution, tool calling, memory, and inter-agent communication in a single self-contained binary.
 
-Works with OpenAI (Chat Completions + Responses API), Anthropic Claude (native), Google Gemini, Groq, Kimi K2.5, DeepSeek, xAI/Grok, Ollama, and any OpenAI-compatible API. Supports reasoning/thinking capture across providers. No Python, no Node.js, no Docker required — just one binary and your Lua scripts.
+Works with OpenAI (Chat Completions + Responses API), Anthropic Claude (native), Google Gemini, Groq, Kimi K3.1 Pro, DeepSeek, xAI/Grok, Ollama, and any OpenAI-compatible API. Supports reasoning/thinking capture across providers. No Python, no Node.js, no Docker required — just one binary and your Lua scripts.
 
 IronCrew **4.0.4** makes validation temporary-directory isolation fail closed
 and refreshes dependencies and the release container base. Read the
@@ -17,7 +17,7 @@ for approval, verification and recovery requirements.
 local crew = Crew.new({
     goal = "Research and summarize a topic",
     provider = "openai",
-    model = env("OPENAI_MODEL") or "gpt-5.6-luna",
+    model = env("OPENAI_MODEL") or "gpt-6-luna",
 })
 
 crew:add_agent(Agent.new({
@@ -73,8 +73,8 @@ local results = crew:run()
 > and run `rustup update stable`.
 
 ```bash
-# Build
-cargo build --release
+# Build and install the command
+cargo install --path . --locked
 
 # Create a new project
 ironcrew init my-crew
@@ -108,12 +108,12 @@ ironcrew run .
 | [Crews](docs/crews.md) | Crew configuration, memory, messaging, model router, prompt caching |
 | [Tools](docs/tools.md) | Built-in tools, custom Lua tools, Lua globals and HTTP namespace |
 | [CLI Reference](docs/cli.md) | All commands — run, validate, list, init, serve, inspect, clean |
-| [Chat & Conversations](docs/chat.md) | Phase 1 HITL — `ironcrew chat` REPL and HTTP conversation endpoints |
+| [Chat & Conversations](docs/chat.md) | `ironcrew chat`, HTTP conversation endpoints, and persistent transcripts |
 | [REST API](docs/rest-api.md) | Endpoints, SSE events, input parameters, Docker deployment |
 | [HTTP Scaling](docs/http-scaling.md) | Capacity planning, session limits, SSE/proxy tuning, horizontal scaling |
 | [Multi-Replica Contract](docs/multi-replica.md) | Shared PostgreSQL guarantees, process-local control, platform constraints, and the scale-out roadmap |
 | [Crew Effectiveness Evaluation](evaluations/crew-effectiveness/README.md) | Reproducible single-agent vs DAG vs collaborative quality, latency, and token comparison |
-| [Storage](docs/storage.md) | Storage backends — JSON files, SQLite, configuration, schema |
+| [Storage](docs/storage.md) | JSON files, SQLite, PostgreSQL, configuration, and schemas |
 | [Providers](docs/providers.md) | OpenAI, Anthropic, OpenAI Responses, Gemini, Groq, Kimi, DeepSeek, xAI, Ollama — configuration, reasoning, server-side tools |
 | [Run Token Budgets](docs/token-budgets.md) | Opt-in shared input/output ceilings, conservative reservations, supported providers and scope boundaries |
 | [Live Compatibility Smoke](evaluations/live-smoke/README.md) | Opt-in bounded Luna CLI/HTTP/HITL checks, offline regressions and protected nightly setup |
@@ -141,7 +141,7 @@ its `env()` config resolves (see the Quick Start note above).
 
 **Start here:** [`simple`](examples/simple/) · [`research-crew`](examples/research-crew/) · [`ask-human`](examples/ask-human/) · [`human-approval`](examples/human-approval/) · [`shared-modules`](examples/shared-modules/)
 
-**Providers:** [`examples/providers/`](examples/providers/) contains 12 reference files covering every supported provider — OpenAI Chat, OpenAI Responses (basic, reasoning, web_search), Anthropic (basic, web_search, extended thinking), Gemini, Groq, Kimi K2.5, Kimi K2-thinking, and DeepSeek Reasoner.
+**Providers:** [`examples/providers/`](examples/providers/) has runnable references for OpenAI Chat and Responses, Claude, Gemini, Groq, Kimi, and DeepSeek. The [provider guide](docs/providers.md) also covers Grok, Ollama, and custom endpoints.
 
 **Anthropic:** [`examples/anthropic/`](examples/anthropic/) — native provider with extended thinking and server-side web_search.
 

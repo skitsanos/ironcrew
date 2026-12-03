@@ -16,9 +16,10 @@ Provider keys are read directly by IronCrew. Values accessed from Lua with
 
 For effect-free construction checks, run
 `ironcrew validate --evaluate examples/providers/02-openai-responses.lua`.
-The first three provider examples, `config-lua`, and `conversation` explicitly
+The standalone provider examples and selected provider-backed flows explicitly
 separate construction from execution and are checked this way in CI. No key or
-paid provider call is needed. Other flows may return exit `3` when they require
+paid provider call is needed. These checks use the examples' built-in defaults.
+Other flows may return exit `3` when they require
 external state or execution; that is incomplete, not a pass. See the
 [validation contract](../docs/cli.md#validate).
 

@@ -1,7 +1,7 @@
 # Current-build provider compatibility smoke (IC-048)
 
 A small compatibility canary, not a quality benchmark: native OpenAI Responses,
-`gpt-5.6-luna`, one `none` effort request and otherwise `low`. It supplements the
+`gpt-6-luna`, one `none` effort request and otherwise `low`. It supplements the
 deterministic blank-output/capability regressions and the separate
 [crew-effectiveness evaluator](../crew-effectiveness/README.md). It does not
 rewrite historical evaluation receipts or claim crew superiority.
@@ -79,9 +79,9 @@ The conservative estimate uses **$3 per million tokens for every token**, above
 the current native short-context Fast output and cache-write rates. This gives
 a **$0.12 estimated upper envelope**, admitted under the **$0.15 ceiling**. A
 lower ceiling that cannot cover the plan is rejected; the ceiling cannot be
-raised. Prices were checked on 2026-09-21 against
+raised. Prices were checked on 2026-12-03 against
 [official pricing](https://developers.openai.com/api/docs/pricing) and
-[Luna's model contract](https://developers.openai.com/api/docs/models/gpt-5.6-luna).
+[Luna's model contract](https://developers.openai.com/api/docs/models/gpt-6-luna).
 The pricing review expires after 30 days and must be refreshed deliberately.
 These are estimates, not invoices; provider-bound violations cannot be undone,
 and this is not an account-wide spending limit. No provider-hosted tools run.

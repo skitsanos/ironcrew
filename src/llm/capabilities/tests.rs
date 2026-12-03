@@ -40,7 +40,7 @@ fn request(model: &str, effort: Option<&str>) -> ChatRequest {
 
 #[test]
 fn luna_defaults_are_low_or_none_by_transport_and_tools() {
-    for model in ["gpt-5.6-luna", "gpt-5.6-luna-2026-08-01"] {
+    for model in ["gpt-6-luna", "gpt-5.6-luna", "gpt-5.6-luna-2026-08-01"] {
         let request = request(model, None);
         for (transport, tools, expected, field) in [
             (

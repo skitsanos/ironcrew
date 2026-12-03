@@ -11,7 +11,7 @@
 local crew = Crew.new({
     goal = "Process and analyze a batch of product data files",
     provider = "openai",
-    model = env("OPENAI_MODEL") or "gpt-5.6-luna",
+    model = env("OPENAI_MODEL") or "gpt-6-luna",
     base_url = env("OPENAI_BASE_URL"),
 })
 

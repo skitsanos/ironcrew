@@ -12,7 +12,7 @@ mod request_body;
 use crate::utils::error::{IronCrewError, Result};
 
 mod response;
-use response::{parse_anthropic_response, structured_output_tool_name};
+use response::parse_anthropic_response;
 
 mod config;
 pub use config::{AnthropicConfig, ServerTool};
@@ -217,7 +217,7 @@ impl LlmProvider for AnthropicProvider {
             tools = 0,
             "LLM request metadata"
         );
-        let structured_output_tool = structured_output_tool_name(&request);
+        let structured_output_tool = self.structured_output_tool_name(&request);
         let body = self.build_body(&request, None)?;
         let response = self
             .send_request(body, structured_output_tool, request.usage_tracker.as_ref())
@@ -248,7 +248,7 @@ impl LlmProvider for AnthropicProvider {
             tools = tools.len(),
             "LLM request metadata"
         );
-        let structured_output_tool = structured_output_tool_name(&request);
+        let structured_output_tool = self.structured_output_tool_name(&request);
         let body = self.build_body(&request, Some(tools))?;
         let response = self
             .send_request(body, structured_output_tool, request.usage_tracker.as_ref())
@@ -271,7 +271,7 @@ impl LlmProvider for AnthropicProvider {
         request: ChatRequest,
         tx: tokio::sync::mpsc::Sender<StreamChunk>,
     ) -> Result<ChatResponse> {
-        let structured_output_tool = structured_output_tool_name(&request);
+        let structured_output_tool = self.structured_output_tool_name(&request);
         let body = self.build_body(&request, None)?;
         tracing::debug!("Anthropic streaming request");
         self.send_request_stream(

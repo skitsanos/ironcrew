@@ -103,7 +103,7 @@ policy to evaluate `config.lua`, agent/tool declarations, snapshot-backed
 unknown references, cycles, task model overrides, and evaluated conversation
 and dialog options. Credentials are not required or validated; `.env` is not
 loaded. Provider credentials used internally are inert validation placeholders.
-Default model/effort rules remain `gpt-5.6-luna` with `low`, or `none` for Luna
+Default model/effort rules remain `gpt-6-luna` with `low`, or `none` for Luna
 Chat Completions function tools.
 
 | Exit | Meaning in `--evaluate` mode |
@@ -180,7 +180,14 @@ ironcrew nodes
 Start an HTTP REST API server that exposes crew workflows as endpoints.
 
 ```
-ironcrew serve
+ironcrew serve --flows-dir ./flows
+
+# For a non-loopback listener, set explicit storage, output, MCP, and auth policy.
+export IRONCREW_STORE=json
+export IRONCREW_FILE_WRITE_ROOT="$PWD/outputs"
+export IRONCREW_MCP_ALLOWED_COMMANDS=__disabled__
+export IRONCREW_MCP_ALLOWED_HTTP_HOSTS=__disabled__
+export IRONCREW_API_TOKEN="$(openssl rand -hex 32)"
 ironcrew serve --host 0.0.0.0 --port 8080 --flows-dir ./flows
 ```
 
@@ -201,6 +208,8 @@ configured, or the unsafe `IRONCREW_ALLOW_UNAUTHENTICATED=true` override is
 deliberately enabled. Local
 `127.0.0.1`/`localhost` development keeps the implicit JSON/no-auth defaults.
 
+Public binds also require an absolute writable `IRONCREW_FILE_WRITE_ROOT`
+outside the flow tree and explicit MCP command and HTTP host policies.
 **Endpoints:**
 
 | Method | Path                             | Description |

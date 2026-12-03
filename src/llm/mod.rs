@@ -13,4 +13,4 @@ pub mod scope;
 pub(crate) mod tool_arguments;
 
 /// Default OpenAI model used when a crew does not select one explicitly.
-pub(crate) const DEFAULT_OPENAI_MODEL: &str = "gpt-5.6-luna";
+pub(crate) const DEFAULT_OPENAI_MODEL: &str = "gpt-6-luna";

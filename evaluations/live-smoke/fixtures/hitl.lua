@@ -3,7 +3,7 @@
 local origin = assert(env("IC048_BASE_URL"), "IC048_BASE_URL is required")
 local crew = Crew.new({
     goal = "IC048 human-controlled tools", provider = "openai-responses",
-    model = "gpt-5.6-luna", base_url = origin, api_key = env("IC048_FIXTURE_KEY"),
+    model = "gpt-6-luna", base_url = origin, api_key = env("IC048_FIXTURE_KEY"),
     max_concurrent = 1, require_approval = {"file_write"},
 })
 for _, name in ipairs({"writer", "reviewer"}) do

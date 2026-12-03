@@ -1,7 +1,7 @@
 # Model capability policy
 
 IronCrew uses one offline policy for built-in provider request builders and Lua
-construction checks. The default model remains `gpt-5.6-luna`. Existing keys are
+construction checks. The default model remains `gpt-6-luna`. Existing keys are
 reused; capability checks do not use credentials or make provider requests.
 
 ## Defaults and explicit choices
@@ -18,20 +18,19 @@ agent effort overrides crew effort; omission uses the policy default. Crew-level
 `reasoning_effort` is a Responses option. For Chat Completions, configure the
 agent instead. Setting that crew option on another adapter now fails explicitly.
 
-For Luna, omit `temperature` or set the provider default `1`. Other values fail
-locally. The catalog also recognizes GPT-5.6 Sol, Terra, and the `gpt-5.6` alias
-for effort validation, without changing their omitted-effort provider defaults.
+For Luna, omit `temperature` or use `1`. IronCrew rejects other values
+locally. It also checks GPT-6.2 Sol and Astra effort settings, leaving omitted
+effort to the provider on those models.
 Other model IDs retain provider-checked effort and temperature combinations.
 All official Chat Completions requests use the current `max_completion_tokens`
 field, independently of model spelling; custom endpoints retain `max_tokens`.
 
-The Anthropic adapter exposes manual `thinking_budget`, not native
-`output_config.effort`. It rejects per-agent `reasoning_effort`, non-default
-temperature during manual thinking, forced JSON-schema tools with thinking,
-and invalid budget/output-token combinations.
-Known adaptive-only Claude aliases reject manual budgets with a clear error;
-adaptive thinking is not implemented by this change. Supported explicit
-temperature is preserved rather than silently discarded.
+On the built-in Anthropic endpoint, current Claude models use adaptive
+thinking. Agent `reasoning_effort` is sent as `output_config.effort`. The current
+models also use native `output_config.format` for JSON Schema. IronCrew omits
+the sampling temperature on these models and rejects explicit non-default
+values. Manual `thinking_budget` remains available for models that support it,
+with local validation of temperature, tool choice, and token limits.
 
 ## Where checks run
 
@@ -57,7 +56,7 @@ and the limits of evaluating dynamic Lua.
 
 Official OpenAI model rules apply only to HTTPS `api.openai.com`, port 443, with
 the root or `/v1` base path. Similar hostnames, other ports, and proxy URLs do
-not inherit those rules just because a model name contains `gpt-5` or `luna`.
+not inherit those rules from the model name.
 OpenAI aliases match exactly, or with a valid `YYYY-MM-DD` snapshot suffix;
 Anthropic uses its compact `YYYYMMDD` snapshot format. An arbitrary
 suffix or unknown ID is not treated as a known family or proof of availability.
@@ -73,24 +72,22 @@ reviewed policy entry; there is no automatic model substitution.
 
 ## Sources and evidence boundary
 
-Reviewed on **2026-09-20**:
+Reviewed on **2026-12-03**:
 
-- [OpenAI Luna model documentation](https://developers.openai.com/api/docs/models/gpt-5.6-luna)
-  and [GPT-5.6 guide](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-5.6):
+- [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna)
+  and [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol):
   model identities and supported effort values. IronCrew deliberately chooses
   `low`, rather than relying on the API's omitted-effort default.
 - [OpenAI Chat Completions reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
   and [Responses reasoning guide](https://developers.openai.com/api/docs/guides/reasoning#controlling-costs):
   transport-specific output-token fields.
-- [Anthropic manual thinking](https://platform.claude.com/docs/en/build-with-claude/extended-thinking):
+- [Anthropic thinking](https://platform.claude.com/docs/en/build-with-claude/extended-thinking):
   manual budget constraints and adaptive-only migration boundary.
 - [Anthropic API primer](https://platform.claude.com/docs/en/claude_api_primer):
   temperature and forced-tool restrictions with thinking.
 
-The Luna temperature restriction retains the live-observed contract recorded in
-[IC-009](issues/IC-009.md); the Chat Completions tool restriction retains the
-pre-existing adapter guard and provider documentation. The current public model
-page does not enumerate these two restrictions. They are fixture-backed here,
-not newly live-verified. Policy
+The Luna temperature restriction is an IronCrew policy. OpenAI documents the
+Chat Completions tool restriction for GPT-6 Luna. The request regressions cover
+both settings without a live provider call. Policy
 coverage does not establish availability, output quality, billing, or future
 provider compatibility. Opt-in live smoke is tracked by [IC-048](issues/IC-048.md).

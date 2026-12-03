@@ -1,11 +1,11 @@
--- Kimi K2.5 via Moonshot AI (OpenAI-compat)
--- Model: kimi-k2.5
+-- Kimi K3.1 Pro via Moonshot AI (OpenAI-compat)
+-- Model: kimi-k3.1-pro
 -- Requires: MOONSHOT_API_KEY
 
 local crew = Crew.new({
-    goal = "Verify Kimi K2.5 via Moonshot OpenAI compat",
+    goal = "Verify Kimi K3.1 Pro via Moonshot OpenAI compat",
     provider = "openai",
-    model = "kimi-k2.5",
+    model = "kimi-k3.1-pro",
     base_url = "https://api.moonshot.ai/v1",
 })
 
@@ -21,4 +21,5 @@ crew:add_task({
     agent = "assistant",
 })
 
+if IRONCREW_MODE == "validate" then return end
 crew:run()

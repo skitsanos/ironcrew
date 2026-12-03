@@ -4,7 +4,7 @@
 local crew = Crew.new({
     goal     = "Use a local MCP 2026-07-28 tool",
     provider = "openai",
-    model    = "gpt-5.6-luna",
+    model    = "gpt-6-luna",
 
     mcp_servers = {
         local_tools = {

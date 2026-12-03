@@ -8,7 +8,7 @@ mod catalog;
 #[cfg(test)]
 mod tests;
 
-pub(crate) const REVISION: &str = "2026-09-20.1";
+pub(crate) const REVISION: &str = "2026-12-03.1";
 pub(crate) const EFFORT_NAMES: &[&str] =
     &["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
@@ -39,6 +39,10 @@ pub(crate) struct Resolved<'a> {
 }
 
 fn canonical_host(base_url: &str, host: &str) -> bool {
+    canonical_endpoint(base_url, host, &["", "/v1"])
+}
+
+pub(super) fn canonical_endpoint(base_url: &str, host: &str, paths: &[&str]) -> bool {
     reqwest::Url::parse(base_url).is_ok_and(|url| {
         url.scheme() == "https"
             && url.host_str() == Some(host)
@@ -47,7 +51,7 @@ fn canonical_host(base_url: &str, host: &str) -> bool {
             && url.password().is_none()
             && url.query().is_none()
             && url.fragment().is_none()
-            && matches!(url.path().trim_end_matches('/'), "" | "/v1")
+            && paths.contains(&url.path().trim_end_matches('/'))
     })
 }
 
@@ -169,31 +173,56 @@ pub(crate) fn openai<'a>(
     })
 }
 
-/// The Messages adapter implements manual thinking, not output_config.effort.
+pub(super) fn anthropic_adaptive(base_url: &str, model: &str) -> bool {
+    canonical_host(base_url, "api.anthropic.com")
+        && catalog::ANTHROPIC_ADAPTIVE_ONLY
+            .iter()
+            .any(|alias| matches_model(model, alias, true))
+}
+
+/// Native schema output and effort are available on the current Claude models.
+pub(super) fn anthropic_native_output(base_url: &str, model: &str) -> bool {
+    canonical_host(base_url, "api.anthropic.com")
+        && [
+            "claude-haiku-5-5",
+            "claude-sonnet-5-5",
+            "claude-opus-5-5",
+            "claude-fable-5-2",
+        ]
+        .iter()
+        .any(|alias| matches_model(model, alias, true))
+}
+
 pub(crate) fn anthropic(
     base_url: &str,
     request: &ChatRequest,
     budget: Option<u32>,
     has_tools: bool,
 ) -> Result<()> {
-    if request.reasoning_effort.is_some() {
-        return Err(invalid(
-            &request.model,
-            "reasoning_effort is not supported by the anthropic adapter; use thinking_budget on a model supporting manual thinking",
-        ));
-    }
-    let adaptive_only = canonical_host(base_url, "api.anthropic.com")
-        && catalog::ANTHROPIC_ADAPTIVE_ONLY
-            .iter()
-            .any(|alias| matches_model(&request.model, alias, true));
+    let adaptive_only = anthropic_adaptive(base_url, &request.model);
     if budget.is_some() && adaptive_only {
         return Err(invalid(
             &request.model,
-            "thinking_budget is unsupported: this model requires adaptive thinking, which this adapter does not implement",
+            "thinking_budget is unsupported with adaptive thinking; set agent reasoning_effort instead",
         ));
+    }
+    if let Some(effort) = request.reasoning_effort.as_deref() {
+        if !anthropic_native_output(base_url, &request.model) {
+            return Err(invalid(
+                &request.model,
+                "reasoning_effort requires a supported adaptive-thinking Claude model; use thinking_budget on a manual-thinking model",
+            ));
+        }
+        if !matches!(effort, "low" | "medium" | "high" | "xhigh" | "max") {
+            return Err(invalid(
+                &request.model,
+                "adaptive reasoning_effort must be low, medium, high, xhigh, or max",
+            ));
+        }
     }
     if (budget.is_some() || adaptive_only)
         && !has_tools
+        && !anthropic_native_output(base_url, &request.model)
         && matches!(
             request.response_format,
             Some(crate::engine::agent::ResponseFormat::JsonSchema { .. })

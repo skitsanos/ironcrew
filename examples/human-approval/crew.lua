@@ -12,7 +12,7 @@
 local crew = Crew.new({
     goal = "Prepare a human-approved release plan",
     provider = "openai",
-    model = env("OPENAI_MODEL") or "gpt-5.6-luna",
+    model = env("OPENAI_MODEL") or "gpt-6-luna",
     base_url = env("OPENAI_BASE_URL"),
     require_approval = { "file_write" },
 })

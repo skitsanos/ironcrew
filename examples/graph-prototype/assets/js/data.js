@@ -13,7 +13,7 @@ export const CREW = {
   // label for the crew node in the DAG.
   name: 'research-crew',
   provider: 'openai',
-  model: 'gpt-5.6-luna',
+  model: 'gpt-6-luna',
   goal: 'Produce a brief report on a topic',
 
   agents: [

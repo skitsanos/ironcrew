@@ -9,7 +9,7 @@ memory, and messaging into a single runnable workflow defined in Lua.
 local crew = Crew.new({
     goal            = "Analyze customer feedback and produce a report",
     provider        = "openai",               -- "openai" | "anthropic" | "openai-responses"
-    model           = "gpt-5.6-luna",          -- default model for all tasks
+    model           = "gpt-6-luna",          -- default model for all tasks
     base_url        = "https://api.openai.com/v1",  -- optional, overrides OPENAI_BASE_URL
     api_key         = env("OPENAI_API_KEY"),  -- optional, overrides OPENAI_API_KEY
     stream          = false,                  -- enable streaming output (default false)
@@ -22,11 +22,11 @@ local crew = Crew.new({
 
     -- Model router (see below)
     models = {
-        task_execution         = "gpt-5.6-terra",
-        tool_synthesis         = "gpt-5.6-luna",
-        final_response         = "gpt-5.6-terra",
-        collaboration          = "gpt-5.6-terra",
-        collaboration_synthesis = "gpt-5.6-luna",
+        task_execution         = "gpt-6.2-sol",
+        tool_synthesis         = "gpt-6-luna",
+        final_response         = "gpt-6.2-sol",
+        collaboration          = "gpt-6.2-sol",
+        collaboration_synthesis = "gpt-6-luna",
     },
 })
 ```
@@ -45,7 +45,7 @@ local crew = Crew.new({
 | `web_search_context_size`| string   | `nil`              | (openai-responses) `"low"`, `"medium"`, `"high"` — validated at construction |
 | `file_search_vector_store_ids` | table | `{}`            | (openai-responses) vector store IDs for file_search |
 | `file_search_max_results`| number   | `nil`              | (openai-responses) max file_search results; `1..=1000` |
-| `model`                  | string   | `"gpt-5.6-luna"`    | Non-empty default model for task execution; maximum 1024 bytes |
+| `model`                  | string   | `"gpt-6-luna"`    | Non-empty default model for task execution; maximum 1024 bytes |
 | `base_url`               | string   | env `OPENAI_BASE_URL` | HTTP(S) API endpoint, maximum 4096 bytes; userinfo, query strings, and fragments are rejected |
 | `api_key`                | string   | env `OPENAI_API_KEY`  | API key, maximum 16 KiB; padding/control characters are rejected |
 | `stream`                 | bool     | `false`            | Stream LLM responses token-by-token |
@@ -95,12 +95,12 @@ settings — any field set there becomes a default for `Crew.new()`.
 -- config.lua
 return {
     provider = "anthropic",
-    model = "claude-haiku-4-5",
+    model = "claude-haiku-5-5",
     max_concurrent = 4,
     memory = "ephemeral",
     models = {
-        task_execution = "claude-haiku-4-5",
-        collaboration_synthesis = "claude-sonnet-4-5",
+        task_execution = "claude-haiku-5-5",
+        collaboration_synthesis = "claude-sonnet-5-5",
     },
 }
 ```
@@ -169,7 +169,7 @@ local conv = crew:conversation({
     agent = "tutor",                          -- agent name (must be added to crew)
     -- OR: agent = Agent.new({...})           -- inline agent
 
-    model = "claude-haiku-4-5",      -- optional override
+    model = "claude-haiku-5-5",      -- optional override
     system_prompt = "You are a Rust tutor.",  -- optional override (else from agent)
     max_history = 20,                         -- optional cap on stored messages
     stream = true,                            -- optional, stream replies to stderr
@@ -240,8 +240,8 @@ with an `images` key containing an array of file paths or URLs.
 
 **Supported formats:** JPEG, PNG, GIF, WebP (up to 20 MB per image).
 
-**Provider compatibility:** works with any vision-capable model — GPT-4o,
-Gemini Flash, Claude (Anthropic), and OpenAI-compatible endpoints. Each
+**Provider compatibility:** works with vision-capable models such as GPT-6 Luna,
+Gemini 4 Hydrogen, and Claude Haiku 5.5. Each
 provider's image format is handled automatically.
 
 Image paths are resolved relative to the project directory. URLs are
@@ -975,13 +975,13 @@ without changing agent or task definitions.
 ```lua
 local crew = Crew.new({
     goal  = "Multi-model workflow",
-    model = "gpt-5.6-luna",         -- fallback for unrouted purposes
+    model = "gpt-6-luna",         -- fallback for unrouted purposes
     models = {
-        task_execution          = "gpt-5.6-terra",
-        tool_synthesis          = "gpt-5.6-luna",
-        final_response          = "gpt-5.6-terra",
-        collaboration           = "gpt-5.6-terra",
-        collaboration_synthesis = "gpt-5.6-luna",
+        task_execution          = "gpt-6.2-sol",
+        tool_synthesis          = "gpt-6-luna",
+        final_response          = "gpt-6.2-sol",
+        collaboration           = "gpt-6.2-sol",
+        collaboration_synthesis = "gpt-6-luna",
     },
 })
 ```
@@ -1131,7 +1131,7 @@ MCP is enabled by default (Cargo feature `mcp`). Build without it via `--no-defa
 local crew = Crew.new({
     goal = "Echo a message through a local MCP tool",
     provider = "openai",
-    model    = "gpt-5.6-luna",
+    model    = "gpt-6-luna",
 
     mcp_servers = {
         -- Label must match ^[a-z][a-z0-9_-]{0,15}$

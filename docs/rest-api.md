@@ -1336,10 +1336,15 @@ Build and run with Docker:
 
 ```bash
 docker build -t ironcrew .
-docker run -p 3000:3000 \
-  --env-file .env \
+export IRONCREW_API_TOKEN="$(openssl rand -hex 32)"
+docker volume create ironcrew-data
+docker run --rm -p 127.0.0.1:3000:3000 \
+  --env OPENAI_API_KEY \
+  --env IRONCREW_API_TOKEN \
+  -e IRONCREW_STORE=sqlite \
+  -e IRONCREW_STORE_PATH=/data/ironcrew.db \
   -e IRONCREW_CORS_ORIGINS=https://app.example.com \
-  -e IRONCREW_API_TOKEN=replace-with-a-random-32-byte-token \
+  -v ironcrew-data:/data \
   -v ./flows:/flows:ro \
   ironcrew
 ```
@@ -1361,3 +1366,7 @@ and separately per standalone conversation message. Run `usage.budget` persists
 with terminal records/events. Message responses add `request_usage`; their
 existing `usage` remains session-lifetime receipts. Budget-denied messages
 return HTTP 422 and a `budget` snapshot, never a successful assistant result.
+Set `OPENAI_API_KEY` in the host environment before running an OpenAI-backed
+flow. The named volume holds the SQLite database and file outputs under
+`/data/outputs`. The image supplies the output root and disables MCP transports
+by default.

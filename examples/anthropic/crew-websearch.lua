@@ -6,8 +6,7 @@
 local crew = Crew.new({
     goal = "Research a topic using Claude's built-in web search",
     provider = "anthropic",
-    model = "claude-haiku-4-5-20251001",
-    api_key = env("ANTHROPIC_API_KEY"),
+    model = "claude-haiku-5-5",
     server_tools = { "web_search" },
     web_search_max_uses = 3,
 })
@@ -25,4 +24,5 @@ crew:add_task({
     agent = "researcher",
 })
 
+if IRONCREW_MODE == "validate" then return end
 crew:run()

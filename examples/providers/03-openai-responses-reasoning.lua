@@ -1,5 +1,5 @@
 -- OpenAI Responses API — with reasoning and streaming
--- Model: gpt-5.6-luna (cheap, fast, reasoning-capable)
+-- Model: gpt-6-luna (cheap, fast, reasoning-capable)
 -- Reasoning summary is captured in the run record under `reasoning`.
 -- With stream=true, reasoning summary deltas appear dim on stderr.
 -- Requires: OPENAI_API_KEY
@@ -7,7 +7,7 @@
 local crew = Crew.new({
     goal = "Verify OpenAI Responses reasoning + streaming",
     provider = "openai-responses",
-    model = "gpt-5.6-luna",
+    model = "gpt-6-luna",
     reasoning_effort = "low",
     reasoning_summary = "auto",
     stream = true,

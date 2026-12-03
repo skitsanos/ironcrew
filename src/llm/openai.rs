@@ -11,12 +11,14 @@ use crate::utils::error::{IronCrewError, Result};
 
 #[cfg(test)]
 mod capability_tests;
+mod replay;
 mod request_body;
 mod stream_tools;
 
 pub struct OpenAiProvider {
     client: Client,
     base_url: String,
+    replay: replay::Replay,
     api_key: String,
     rate_limit: Option<RateLimiter>,
     execution_policy: super::execution_policy::ProviderExecutionPolicy,
@@ -39,9 +41,11 @@ impl OpenAiProvider {
             );
         }
 
+        let base_url = base_url.unwrap_or_else(|| "https://api.openai.com/v1".into());
         Self {
             client,
-            base_url: base_url.unwrap_or_else(|| "https://api.openai.com/v1".into()),
+            replay: replay::Replay::for_url(&base_url),
+            base_url,
             api_key,
             rate_limit,
             execution_policy,
@@ -129,6 +133,7 @@ impl OpenAiProvider {
         // - OpenAI: arguments as JSON string, type="function", id present
         // - Gemini: arguments as object (not string), may omit type/id
         let tool_calls = parse_tool_calls_lenient(choice.get("tool_calls"));
+        let raw_blocks = self.replay.response_blocks(choice, reasoning.as_deref());
 
         let usage = accounting.finish()?;
         Ok(ChatResponse {
@@ -136,7 +141,7 @@ impl OpenAiProvider {
             reasoning,
             tool_calls,
             usage,
-            raw_blocks: None,
+            raw_blocks,
         })
     }
 }

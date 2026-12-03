@@ -14,7 +14,7 @@
 
 return {
     provider = "anthropic",
-    model = "claude-haiku-4-5-20251001",
+    model = "claude-haiku-5-5",
     max_concurrent = 4,
     memory = "ephemeral",
 
@@ -24,8 +24,8 @@ return {
     -- purpose it needs — unlisted purposes fall back to `model`, not to the
     -- entries below.
     models = {
-        task_execution = "claude-haiku-4-5-20251001",
-        collaboration = "claude-haiku-4-5-20251001",
-        collaboration_synthesis = "claude-sonnet-4-5-20250929",
+        task_execution = "claude-haiku-5-5",
+        collaboration = "claude-haiku-5-5",
+        collaboration_synthesis = "claude-sonnet-5-5",
     },
 }

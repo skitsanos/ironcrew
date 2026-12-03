@@ -1,5 +1,5 @@
--- Kimi K2 Thinking via Moonshot AI (OpenAI-compat reasoning_content test)
--- Model: kimi-k2-thinking
+-- Kimi K3.1 Pro via Moonshot AI (OpenAI-compat reasoning_content test)
+-- Model: kimi-k3.1-pro
 -- Tests the reasoning_content field parsing in the OpenAI provider.
 -- Reasoning should stream dim to stderr and be persisted to the run record.
 -- Requires: MOONSHOT_API_KEY
@@ -7,7 +7,7 @@
 local crew = Crew.new({
     goal = "Verify Kimi reasoning_content parsing",
     provider = "openai",
-    model = "kimi-k2-thinking",
+    model = "kimi-k3.1-pro",
     base_url = "https://api.moonshot.ai/v1",
     stream = true,
 })
@@ -23,4 +23,5 @@ crew:add_task({
     agent = "solver",
 })
 
+if IRONCREW_MODE == "validate" then return end
 crew:run()

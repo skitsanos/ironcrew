@@ -3,7 +3,7 @@ use std::fs;
 use ironcrew::cli::commands::cmd_init;
 use ironcrew::cli::graph_extract::extract_graph_data;
 
-const EXPECTED_DEFAULT_MODEL: &str = "gpt-5.6-luna";
+const EXPECTED_DEFAULT_MODEL: &str = "gpt-6-luna";
 
 #[test]
 fn graph_capture_uses_the_current_default_model() {

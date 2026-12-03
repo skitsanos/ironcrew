@@ -7,13 +7,14 @@
 --
 -- Effort is a Responses API feature. On the plain `openai` Chat Completions
 -- provider an explicit agent effort is forwarded as `reasoning_effort`, except
--- that a tool-using agent on gpt-5.6-luna may only set "none". The `anthropic`
--- provider rejects the option (use the crew-level `thinking_budget` instead).
+-- that a tool-using agent on gpt-6-luna may only set "none". Current Claude
+-- models send agent effort in `output_config.effort` for adaptive thinking.
 
+local runtime = IRONCREW_MODE ~= "validate"
 local crew = Crew.new({
     goal = "Compare reasoning effort levels on one problem",
     provider = "openai-responses",
-    model = env("OPENAI_MODEL") or "gpt-5.6-luna",
+    model = runtime and env("OPENAI_MODEL") or "gpt-6-luna",
     reasoning_effort = "low",     -- crew default: any agent without its own value
     reasoning_summary = "auto",   -- captured in the run record under `reasoning`
 })
@@ -38,6 +39,7 @@ for _, effort in ipairs({ "low", "medium", "high" }) do
     })
 end
 
+if IRONCREW_MODE == "validate" then return end
 local results = crew:run()
 
 -- crew:run() returns an array of result entries; index them by task name.
