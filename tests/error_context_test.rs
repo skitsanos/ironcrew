@@ -119,6 +119,7 @@ async fn recover(provider: Arc<dyn LlmProvider>, message: &str, source: &str) ->
         &MemoryStore::ephemeral(),
         "crew-model",
         1,
+        None,
     )
     .await
     .expect("configured recovery must run")

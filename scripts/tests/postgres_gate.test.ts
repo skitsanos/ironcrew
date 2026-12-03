@@ -16,10 +16,10 @@ function harness(options: { versions?: number[]; failProbe?: number; exit?: numb
   const probes: string[] = [];
   const calls: Array<{ command: string[]; url: string | undefined }> = [];
   const messages: string[] = [];
-  const run = () => runPostgresGate(environment, 17, async (url) => {
+  const run = () => runPostgresGate(environment, 18, async (url) => {
     probes.push(url);
     if (options.failProbe === probes.length) throw new Error(`credential leak: ${url}`);
-    return (options.versions ?? [170011, 180006])[probes.length - 1];
+    return (options.versions ?? [180006, 190000])[probes.length - 1];
   }, async (command, env) => {
     expect(probes).toHaveLength(2);
     calls.push({ command, url: env.IRONCREW_TEST_PG_URL });
@@ -52,7 +52,7 @@ describe("PostgreSQL floor/latest gate", () => {
     { IRONCREW_TEST_PG_FLOOR_URL: environment.IRONCREW_TEST_PG_FLOOR_URL }])(
     "missing either URL fails before probing or testing: %j", async (env) => {
       let touched = false;
-      await expect(runPostgresGate(env, 17, async () => { touched = true; return 170000; },
+      await expect(runPostgresGate(env, 18, async () => { touched = true; return 180000; },
         async () => { touched = true; return 0; })).rejects.toThrow("must name a disposable");
       expect(touched).toBeFalse();
     },
@@ -70,15 +70,15 @@ describe("PostgreSQL floor/latest gate", () => {
     },
   );
 
-  test.each([[160015, 180006], [180006, 180006], [170011, 170011], [170011, 160015],
-    [NaN, 180006], [170011, 180006.5]])("wrong or identical majors cannot pass: %j", async (...versions) => {
+  test.each([[170012, 190000], [190000, 190000], [180006, 180006], [180006, 170012],
+    [NaN, 190000], [180006, 190000.5]])("wrong or identical majors cannot pass: %j", async (...versions) => {
     const gate = harness({ versions });
     await expect(gate.run()).rejects.toThrow();
     expect(gate.calls).toEqual([]);
   });
 
   test("a later latest major does not advance the fixed floor", () => {
-    expect(() => validateVersions(17, [170011, 190000])).not.toThrow();
+    expect(() => validateVersions(18, [180006, 200000])).not.toThrow();
   });
 
   test.each([1, 2])("failed probe %i prevents all suites and redacts driver errors", async (failProbe) => {
@@ -96,8 +96,8 @@ describe("PostgreSQL floor/latest gate", () => {
 
   test("a failed latest suite cannot report success after the floor passes", async () => {
     let count = 0;
-    await expect(runPostgresGate(environment, 17,
-      async (url) => url === environment.IRONCREW_TEST_PG_FLOOR_URL ? 170011 : 180006,
+    await expect(runPostgresGate(environment, 18,
+      async (url) => url === environment.IRONCREW_TEST_PG_FLOOR_URL ? 180006 : 190000,
       async () => ++count === 1 ? 0 : 9, false, () => {}))
       .rejects.toThrow("latest PostgreSQL integration failed (exit 9)");
     expect(count).toBe(2);

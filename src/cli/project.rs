@@ -182,7 +182,7 @@ fn setup_crew_runtime_inner(
         lua.set_app_data(crate::lua::bootstrap::ConfigEvaluation);
         let evaluated = {
             let _execution = LuaExecutionGuard::begin(&lua).map_err(IronCrewError::Lua)?;
-            lua.load(content.as_ref())
+            crate::lua::source::load_text(&lua, content.as_ref())
                 .set_name(format!("config:{}", cfg_path.display()))
                 .eval()
         };

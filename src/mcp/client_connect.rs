@@ -18,7 +18,7 @@ use tokio::process::Command;
 use super::stdio_transport::StrictStdioTransport;
 use super::{
     client::{McpClient, configured_timeout},
-    config::{McpServerConfig, McpTransportConfig},
+    config::{McpServerConfig, McpTransportConfig, http_network_policy, validate_mcp_http_url},
     connection::{DiscoveryGuard, PoisonSignal},
     execution_policy::McpCallPolicy,
     http_headers::configured_header_map,
@@ -28,7 +28,7 @@ use super::{
 };
 use crate::{
     utils::error::{IronCrewError, Result},
-    utils::network::{OutboundNetworkPolicy, secure_no_redirect_client},
+    utils::network::secure_no_redirect_client,
 };
 
 const DEFAULT_DISCOVERY_TIMEOUT_SECS: u64 = 10;
@@ -49,12 +49,6 @@ fn build_child_env(config_env: &HashMap<String, String>, inherit: bool) -> HashM
     };
     env.extend(config_env.clone());
     env
-}
-
-fn localhost_override_enabled() -> bool {
-    std::env::var("IRONCREW_MCP_ALLOW_LOCALHOST")
-        .map(|value| value == "1" || value.eq_ignore_ascii_case("true"))
-        .unwrap_or(false)
 }
 
 async fn require_tools_capability<S>(
@@ -136,22 +130,22 @@ impl McpClient {
                 }
             }
             McpTransportConfig::Http { url, headers } => {
+                validate_mcp_http_url(url).map_err(|message| IronCrewError::Mcp {
+                    server: cfg.label.clone(),
+                    message,
+                })?;
                 let mut config = StreamableHttpClientTransportConfig::with_uri(url.as_str());
                 if !headers.is_empty() {
                     config = config.custom_headers(configured_header_map(headers, &cfg.label)?);
                 }
                 config.retry_config = std::sync::Arc::new(NeverRetry::default());
                 config.max_sse_event_size = call_policy.inbound_message_max_bytes();
-                let network = if localhost_override_enabled() {
-                    OutboundNetworkPolicy::AllowLoopback
-                } else {
-                    OutboundNetworkPolicy::PublicOnly
-                };
-                let inner =
-                    secure_no_redirect_client(network).map_err(|error| IronCrewError::Mcp {
+                let inner = secure_no_redirect_client(http_network_policy()).map_err(|error| {
+                    IronCrewError::Mcp {
                         server: cfg.label.clone(),
                         message: format!("Failed to build safe HTTP client: {error}"),
-                    })?;
+                    }
+                })?;
                 let headers = HttpToolHeaderRegistry::new();
                 let client = Strict2026HttpClient::new(
                     inner,

@@ -19,6 +19,19 @@ pub fn evaluate_condition(condition: &str, results: &HashMap<String, TaskResult>
     evaluate_condition_inner(&lua, condition, results)
 }
 
+/// Move the run's retained results while evaluation is away from the async
+/// executor. This avoids cloning or parsing a large result on that executor.
+pub(crate) async fn evaluate_condition_off_worker(
+    condition: String,
+    results: HashMap<String, TaskResult>,
+) -> crate::utils::error::Result<(bool, HashMap<String, TaskResult>)> {
+    crate::lua::eval_worker::run(move || {
+        let decision = evaluate_condition(&condition, &results);
+        (decision, results)
+    })
+    .await
+}
+
 fn evaluate_condition_inner(
     lua: &mlua::Lua,
     condition: &str,
@@ -31,33 +44,9 @@ fn evaluate_condition_inner(
             return false;
         }
     };
-    let Ok(ctx) = lua.create_table() else {
+    let Ok(ctx) = condition_results(lua, results) else {
         return false;
     };
-    for (name, result) in results {
-        let Ok(entry) = lua.create_table() else {
-            continue;
-        };
-        let _ = entry.set("output", result.output.clone());
-        let _ = entry.set("success", result.success);
-        let _ = entry.set("agent", result.agent.clone());
-
-        // If the output is valid JSON, parse it and merge top-level fields
-        // into the entry table so conditions can access nested fields directly:
-        //   results.parse.hasUnknowns  (parsed field)
-        //   results.parse.output       (raw string, still available)
-        if let Ok(serde_json::Value::Object(map)) =
-            serde_json::from_str::<serde_json::Value>(&result.output)
-        {
-            for (key, value) in map {
-                if let Ok(lua_val) = json_value_to_lua(lua, &value) {
-                    let _ = entry.set(key.as_str(), lua_val);
-                }
-            }
-        }
-
-        let _ = ctx.set(name.as_str(), entry);
-    }
     // Bind `results` in a per-call environment rather than on the shared
     // globals, so one flow's condition cannot observe another's context.
     let Ok(environment) = fresh_eval_environment(lua) else {
@@ -67,8 +56,7 @@ fn evaluate_condition_inner(
         return false;
     }
 
-    match lua
-        .load(condition)
+    match crate::lua::source::load_text(lua, condition)
         .set_environment(environment)
         .eval::<mlua::Value>()
     {
@@ -80,6 +68,40 @@ fn evaluate_condition_inner(
             false
         }
     }
+}
+
+fn condition_results(
+    lua: &mlua::Lua,
+    results: &HashMap<String, TaskResult>,
+) -> mlua::Result<mlua::Table> {
+    let context = lua.create_table_with_capacity(0, results.len())?;
+    for (name, result) in results {
+        let entry = lua.create_table()?;
+        entry.set("output", result.output.as_str())?;
+        entry.set("success", result.success)?;
+        entry.set("agent", result.agent.as_str())?;
+
+        // Convert the full object under one JSON budget. Expose all parsed
+        // fields under json and keep non-reserved shortcuts for existing flows.
+        if let Ok(object) =
+            serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&result.output)
+            && let Ok(mlua::Value::Table(json)) =
+                json_value_to_lua(lua, &serde_json::Value::Object(object))
+        {
+            for pair in json.pairs::<mlua::LuaString, mlua::Value>() {
+                let (key, value) = pair?;
+                if !matches!(
+                    key.as_bytes().as_ref(),
+                    b"output" | b"success" | b"agent" | b"json"
+                ) {
+                    entry.raw_set(key, value)?;
+                }
+            }
+            entry.set("json", json)?;
+        }
+        context.set(name.as_str(), entry)?;
+    }
+    Ok(context)
 }
 
 #[cfg(test)]
@@ -163,5 +185,22 @@ mod tests {
             "return results.parse.agent == 'analyst'",
             &map
         ));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_running_condition_leaves_the_async_executor_available() {
+        let work = tokio::spawn(evaluate_condition_off_worker(
+            "local until_time = os.clock() + 0.2; while os.clock() < until_time do end; return true".into(),
+            results(),
+        ));
+        let mut work = work;
+        tokio::select! {
+            biased;
+            _ = &mut work => panic!("condition completed before an unrelated timer was serviced"),
+            _ = tokio::time::sleep(std::time::Duration::from_millis(5)) => {}
+        }
+        let (decision, retained) = work.await.unwrap().unwrap();
+        assert!(decision);
+        assert!(retained.is_empty());
     }
 }

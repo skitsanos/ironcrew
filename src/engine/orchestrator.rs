@@ -7,13 +7,13 @@ use futures::stream::{FuturesUnordered, StreamExt};
 
 use crate::engine::agent::{Agent, AgentSelector};
 use crate::engine::collaborative::execute_collaborative_task;
-use crate::engine::condition::evaluate_condition;
+use crate::engine::condition::evaluate_condition_off_worker;
 use crate::engine::crew::Crew;
 use crate::engine::eventbus::CrewEvent;
 use crate::engine::foreach::execute_foreach_task;
-use crate::engine::interpolate::interpolate;
+use crate::engine::interpolate::{interpolate_for_task, prompt_char_limit};
 use crate::engine::task::{Task, TaskResult, topological_phases, validate_dependency_graph};
-use crate::engine::task_runner::{handle_task_error, run_single_task};
+use crate::engine::task_runner::run_single_task;
 use crate::llm::provider::LlmProvider;
 use crate::tools::registry::ToolRegistry;
 use crate::utils::error::{IronCrewError, Result};
@@ -24,11 +24,13 @@ mod result_budget;
 use result_budget::RetainedResultBudget;
 
 mod model_routing;
+mod phase_results;
 pub use model_routing::resolve_model;
+use phase_results::process_phase_result;
 
 /// Filter tasks in a phase to only those eligible for execution.
 /// Skips error handlers, tasks with failed dependencies, and tasks whose conditions are false.
-fn filter_eligible_tasks<'a>(
+async fn filter_eligible_tasks<'a>(
     phase: &[&'a Task],
     error_handler_names: &HashSet<&str>,
     failed_tasks: &mut HashSet<String>,
@@ -73,8 +75,9 @@ fn filter_eligible_tasks<'a>(
 
         // Check condition if present
         if let Some(ref condition) = task.condition {
-            let interpolated_condition = interpolate(condition, results);
-            let should_run = evaluate_condition(&interpolated_condition, results);
+            let (should_run, retained) =
+                evaluate_condition_off_worker(condition.clone(), std::mem::take(results)).await?;
+            *results = retained;
             if !should_run {
                 crate::engine::task_observation::record_skipped();
                 crew.eventbus.emit(CrewEvent::TaskSkipped {
@@ -104,133 +107,6 @@ fn filter_eligible_tasks<'a>(
     }
 
     Ok(eligible)
-}
-
-/// The result type from each concurrent task future.
-/// Fields: task_name, agent_name, output_result, duration_ms, usage, reasoning
-type TaskFutureResult = (
-    String,
-    String,
-    Result<String>,
-    u64,
-    crate::usage::UsageSnapshot,
-    Option<String>,
-);
-
-/// Process one completed concurrent task future immediately. Avoid retaining a
-/// second phase-sized vector of outputs while all results are already complete.
-async fn process_phase_result(
-    phase_result: TaskFutureResult,
-    crew: &Crew,
-    provider: &Arc<dyn LlmProvider>,
-    tool_registry: &ToolRegistry,
-    results: &mut HashMap<String, TaskResult>,
-    result_budget: &mut RetainedResultBudget,
-    failed_tasks: &mut HashSet<String>,
-) -> Result<()> {
-    let (task_name, agent_name, output, duration_ms, usage, reasoning) = phase_result;
-    match output {
-        Ok(out) => {
-            let result = TaskResult {
-                task: task_name.clone(),
-                agent: agent_name.clone(),
-                output: out,
-                success: true,
-                duration_ms,
-                usage,
-                reasoning,
-            };
-            result_budget.insert(results, task_name.clone(), result)?;
-            let retained = results
-                .get(&task_name)
-                .expect("result was inserted immediately above");
-            if let Some(ref reasoning) = retained.reasoning {
-                crew.eventbus.emit(CrewEvent::TaskThinking {
-                    task: task_name.clone(),
-                    agent: agent_name.clone(),
-                    content: reasoning.clone(),
-                });
-            }
-            crew.eventbus.emit(CrewEvent::TaskCompleted {
-                task: task_name.clone(),
-                agent: agent_name,
-                duration_ms,
-                success: true,
-                output: retained.output.clone(),
-                usage: retained.usage.clone(),
-            });
-            tracing::info!("Task '{}' completed in {}ms", task_name, duration_ms);
-        }
-        Err(e) => {
-            let error_msg = e.to_string();
-
-            // Check if this task has an on_error handler
-            let task_def = crew.tasks.iter().find(|t| t.name == task_name);
-            if let Some(task_def) = task_def
-                && task_def.on_error.is_some()
-                && let Some(handler_result) = handle_task_error(
-                    task_def,
-                    &agent_name,
-                    &error_msg,
-                    &crew.tasks,
-                    &crew.agents,
-                    provider.clone(),
-                    tool_registry,
-                    results,
-                    &crew.memory,
-                    &crew
-                        .model_router
-                        .resolve("task_execution", &crew.provider_config.model),
-                    crew.max_tool_rounds,
-                )
-                .await
-            {
-                let recovered = handler_result.success.then(|| TaskResult {
-                    task: task_name.clone(),
-                    agent: agent_name.clone(),
-                    output: format!(
-                        "Recovered via '{}': {}",
-                        handler_result.task, handler_result.output
-                    ),
-                    success: true,
-                    duration_ms,
-                    usage: usage.clone(),
-                    reasoning: None,
-                });
-                if !handler_result.success {
-                    failed_tasks.insert(handler_result.task.clone());
-                }
-                result_budget.insert(results, handler_result.task.clone(), handler_result)?;
-                if let Some(recovered) = recovered {
-                    result_budget.insert(results, task_name, recovered)?;
-                    return Ok(());
-                }
-            }
-
-            // Original failure path (no handler or handler failed)
-            crew.eventbus.emit(CrewEvent::TaskFailed {
-                task: task_name.clone(),
-                agent: agent_name.clone(),
-                error: error_msg.clone(),
-                duration_ms,
-                usage: usage.clone(),
-            });
-            let result = TaskResult {
-                task: task_name.clone(),
-                agent: agent_name,
-                output: error_msg,
-                success: false,
-                duration_ms,
-                usage,
-                reasoning: None,
-            };
-            tracing::error!("Task '{}' failed: {}", task_name, e);
-            failed_tasks.insert(task_name.clone());
-            result_budget.insert(results, task_name, result)?;
-        }
-    }
-
-    Ok(())
 }
 
 pub async fn run_crew(
@@ -312,7 +188,8 @@ pub async fn run_crew(
             &mut results,
             &mut result_budget,
             crew,
-        )?;
+        )
+        .await?;
 
         if phase_tasks.is_empty() {
             continue;
@@ -362,11 +239,8 @@ pub async fn run_crew(
 
                 let model = resolve_model(task, agent, crew, "task_execution");
 
-                let before_hook = crew
-                    .before_task_hooks
-                    .get(&agent.name)
-                    .map(|v| v.as_slice());
-                let after_hook = crew.after_task_hooks.get(&agent.name).map(|v| v.as_slice());
+                let before_hook = crew.before_task_hooks.get(&agent.name);
+                let after_hook = crew.after_task_hooks.get(&agent.name);
 
                 let task_observation = crate::engine::task_observation::TaskObservation::start();
                 let foreach_outcome = match execute_foreach_task(
@@ -384,6 +258,7 @@ pub async fn run_crew(
                     before_hook,
                     after_hook,
                     crew.ask_human.as_ref(),
+                    &crew.eventbus,
                 )
                 .await
                 {
@@ -440,6 +315,7 @@ pub async fn run_crew(
                         success: foreach_result.success,
                         output: foreach_result.output.clone(),
                         usage: foreach_result.usage.clone(),
+                        recovery: None,
                     });
                 }
 
@@ -498,7 +374,14 @@ pub async fn run_crew(
                 match execute_collaborative_task(
                     &collab_agents,
                     &task.name,
-                    &interpolate(&task.description, &results),
+                    &interpolate_for_task(
+                        &task.description,
+                        &results,
+                        prompt_char_limit(),
+                        &task.name,
+                        Some(&crew.eventbus),
+                    )
+                    .0,
                     max_turns,
                     collab_provider,
                     &results,
@@ -519,6 +402,7 @@ pub async fn run_crew(
                             success: true,
                             output: output.clone(),
                             usage: collab_usage.clone(),
+                            recovery: None,
                         });
                         tracing::info!(
                             "Collaborative task '{}' completed in {}ms",
@@ -545,12 +429,15 @@ pub async fn run_crew(
 
                         process_phase_result(
                             (
-                                task.name.clone(),
-                                task.collaborative_agents.join("+"),
-                                Err(e),
-                                duration_ms,
-                                crate::llm::scope::snapshot(&collab_tracker)?,
-                                None,
+                                phase_idx,
+                                (
+                                    task.name.clone(),
+                                    task.collaborative_agents.join("+"),
+                                    Err(e),
+                                    duration_ms,
+                                    crate::llm::scope::snapshot(&collab_tracker)?,
+                                    None,
+                                ),
                             ),
                             crew,
                             &provider,
@@ -638,6 +525,7 @@ pub async fn run_crew(
                     before_hook,
                     after_hook,
                     ask_human,
+                    &crew.eventbus,
                 )
                 .await
             });
@@ -647,7 +535,7 @@ pub async fn run_crew(
         // completed outputs in both FuturesUnordered and a second Vec.
         while let Some(result) = futures.next().await {
             process_phase_result(
-                result,
+                (phase_idx, result),
                 crew,
                 &provider,
                 tool_registry,

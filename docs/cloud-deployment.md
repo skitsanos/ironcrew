@@ -19,9 +19,9 @@ The PostgreSQL cross-replica HITL mailbox and run-event journal described here
 require IronCrew v3.0.0 or newer. The legacy `2.22.0` image does not contain
 those capabilities.
 
-The current source tree prepares v4.0.4. Its image references below are release
+The current source tree prepares v5.0.0. Its image references below are release
 targets, not evidence that the image has been published. Read the
-[v4 upgrade notes](releases/v4.0.4.md) before upgrading existing stores or clients.
+[v5 upgrade notes](releases/v5.0.0.md) before upgrading existing stores or clients.
 
 ---
 
@@ -172,7 +172,7 @@ Production deployments should set these at minimum:
 | `IRONCREW_ALLOW_SHELL` | **unset** | Leaving shell disabled prevents agents from running arbitrary commands. Only enable in sandboxed workloads. |
 | `IRONCREW_ALLOW_PRIVATE_IPS` | **unset** | Keep SSRF protection on. Protected HTTP clients check DNS answers, actual connection addresses, and redirects, and ignore environment proxies. |
 | `IRONCREW_MCP_ALLOWED_COMMANDS` | comma-separated allowlist | If using MCP stdio, whitelist only exact commands you trust (e.g. `uvx,npx`). Unset = development allow-all; present-but-empty refuses all. |
-| `IRONCREW_MCP_ALLOWED_HTTP_HOSTS` | `__disabled__` or exact hosts | Exact hosts allowed for bounded HTTP MCP messages. Keep disabled unless every host is operator-trusted; bounds do not make remote side effects safe. |
+| `IRONCREW_MCP_ALLOWED_HTTP_HOSTS` | `__disabled__` or exact hosts | Exact canonical hosts allowed for HTTP MCP, with brackets around IPv6 and no port. Keep disabled unless every host is operator-trusted; bounds do not make remote side effects safe. |
 | `IRONCREW_MCP_ALLOW_LOCALHOST` | **unset** | Only enable if MCP servers run as sidecars. |
 | `IRONCREW_MCP_DISCOVERY_TIMEOUT_SECS` | `10` | Deadline for strict MCP `2026-07-28` `server/discover`; legacy initialize/SSE endpoints are not supported. |
 | `IRONCREW_MCP_MAX_MRTR_ROUNDS` | `10` or lower | Total wire-attempt cap for state-only MRTR tool calls; hard ceiling `32`. |
@@ -265,7 +265,7 @@ per-flow read grants.
 | `IRONCREW_HTTP_MAX_OUTPUT_BYTES` | `16777216` (16 MiB) | Final serialized `http_request` result cap. |
 | `IRONCREW_PROVIDER_MAX_REQUEST_BYTES` | `33554432` (32 MiB) | Serialized provider JSON request cap, enforced before network send (hard ceiling 256 MiB). |
 | `IRONCREW_PROVIDER_MAX_RESPONSE_BYTES` | `16777216` (16 MiB) | Non-streaming model response cap. |
-| `IRONCREW_PROVIDER_MAX_STREAM_BYTES` | `33554432` (32 MiB) | Raw model SSE stream cap. |
+| `IRONCREW_PROVIDER_MAX_STREAM_BYTES` | `33554432` (32 MiB) | Raw model SSE stream cap. Each line also has a fixed 4 MiB limit, excluding the line feed. |
 | `IRONCREW_PROVIDER_MAX_OUTPUT_BYTES` | `16777216` (16 MiB) | Accumulated model output/reasoning cap. |
 | `IRONCREW_PROVIDER_CONNECT_TIMEOUT_SECS` | `10` | Provider TCP/TLS connection deadline (range 1–120 seconds). |
 | `IRONCREW_PROVIDER_REQUEST_TIMEOUT_SECS` | `900` | Total provider request deadline, including streaming (range 1–86400 seconds). |
@@ -414,6 +414,13 @@ limit. See
 [multi-replica capacity arithmetic](http-scaling.md#multi-replica-capacity-arithmetic)
 for the formulas, shared-quota exceptions, and provider caveat.
 
+Template rendering adds up to four helper processes per IronCrew replica, each
+with a 256 MiB memory budget. For workloads using templates, account for up to
+`4 × 256 MiB` (1 GiB) of worker budget per pod and `replicas × 4 × 256 MiB`
+across replicas, plus server memory, request and response buffers, and process
+overhead. The four slots are shared across runs. Callers may queue for up to
+2.5 seconds before the two-second render deadline starts.
+
 **Large pod (4 GB / 4 CPU, after load testing):**
 ```bash
 IRONCREW_MAX_ACTIVE_RUNS=4
@@ -538,7 +545,7 @@ the run ID and dropped-result count.
 
 | Variable | Default | Description |
 |---|---|---|
-| `DATABASE_URL` | — | PostgreSQL 17+ DSN for IronCrew 4.x. Required; see the [support policy](storage.md#postgresql-support-policy). |
+| `DATABASE_URL` | — | PostgreSQL 18+ DSN for IronCrew 5.x. Required; see the [support policy](storage.md#postgresql-support-policy). |
 | `IRONCREW_PG_TABLE_PREFIX` | empty | Prefix for shared databases (e.g. `tenant1_`), max 37 lowercase ASCII alphanumeric/underscore bytes. |
 | `IRONCREW_DB_POOL_SIZE` | `10` | Connection pool size (range 1–128). Raise only for measured concurrent load. |
 | `IRONCREW_DB_CONNECT_RETRIES` | `10` | Connection retries after the initial attempt (range 0–100). |
@@ -563,11 +570,11 @@ the run ID and dropped-result count.
 | `IRONCREW_ADMISSION_OBSERVATION_RATE_PER_MINUTE` | `600` | Per-principal/process rate for question-list observation; range 1–60000. |
 | `IRONCREW_ADMISSION_OBSERVATION_BURST` | `20` | Per-principal/process observation burst; range 1–1000. |
 
-Use the latest stable PostgreSQL for new deployments. IronCrew 4.x retains a
-PostgreSQL 17 floor throughout its lifetime; the floor is chosen from the two
+Use the latest stable PostgreSQL for new deployments. IronCrew 5.x retains a
+PostgreSQL 18 floor throughout its lifetime; the floor is chosen from the two
 latest stable majors when an IronCrew major ships, not raised whenever
 PostgreSQL releases a new major. See the [support policy](storage.md#postgresql-support-policy).
-CI and local acceptance cover both `postgres:17` and `postgres:latest`.
+CI and local acceptance cover both `postgres:18` and `postgres:latest`.
 Choose extension-capable installations such as `pgvector` when needed. Plan
 upgrades of existing databases separately; never reuse an older data volume
 with a new major image without PostgreSQL's upgrade procedure.
@@ -1022,7 +1029,7 @@ spec:
       terminationGracePeriodSeconds: 45
       containers:
       - name: ironcrew
-        image: docker.io/skitsanos/ironcrew:4.0.4
+        image: docker.io/skitsanos/ironcrew:5.0.0
         args: ["serve", "--host", "0.0.0.0", "--port", "8080", "--flows-dir", "/flows"]
         ports:
         - containerPort: 8080

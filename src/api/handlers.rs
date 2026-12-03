@@ -23,7 +23,7 @@ use crate::engine::run_events::{
 };
 use crate::engine::run_history::{RunCompletion, RunIntent, RunStatus, RunTransition};
 use crate::engine::store::create_store;
-use crate::utils::error::IronCrewError;
+use crate::{lua::source::load_text, utils::error::IronCrewError};
 
 use super::admission::QuotaMetric;
 use super::auth::Principal;
@@ -1901,7 +1901,7 @@ async fn execute_crew_from_path_with_events(
     let exec_err = {
         let _execution =
             crate::lua::limits::LuaExecutionGuard::begin(&lua).map_err(IronCrewError::Lua)?;
-        lua.load(&script).exec_async().await.err()
+        load_text(&lua, &script).exec_async().await.err()
     };
 
     usage_tracker.budget().check()?;
@@ -1964,7 +1964,7 @@ pub async fn execute_crew_from_path(
     {
         let _execution =
             crate::lua::limits::LuaExecutionGuard::begin(&lua).map_err(IronCrewError::Lua)?;
-        lua.load(&script)
+        load_text(&lua, &script)
             .exec_async()
             .await
             .map_err(IronCrewError::Lua)?;
@@ -2469,61 +2469,10 @@ pub async fn answer_question(
 // SSE event stream
 // ---------------------------------------------------------------------------
 
-/// Truncate a string at the nearest UTF-8 char boundary at or below `max` bytes.
-/// Returns a slice that is never in the middle of a multi-byte codepoint.
-fn truncate_utf8(s: &str, max: usize) -> &str {
-    if s.len() <= max {
-        return s;
-    }
-    let mut boundary = max;
-    while boundary > 0 && !s.is_char_boundary(boundary) {
-        boundary -= 1;
-    }
-    &s[..boundary]
-}
-
-/// Optionally truncate output fields in SSE events.
-/// Works with Arc<CrewEvent> — returns a new owned event only when truncation is needed.
-fn maybe_truncate_event(event: &CrewEvent, max_chars: Option<usize>) -> Option<CrewEvent> {
-    let max = max_chars?;
-    match event {
-        CrewEvent::TaskCompleted {
-            task,
-            agent,
-            duration_ms,
-            success,
-            output,
-            usage,
-        } if output.len() > max => Some(CrewEvent::TaskCompleted {
-            task: task.clone(),
-            agent: agent.clone(),
-            duration_ms: *duration_ms,
-            success: *success,
-            output: format!(
-                "{}... [truncated, {} total bytes]",
-                truncate_utf8(output, max),
-                output.len()
-            ),
-            usage: usage.clone(),
-        }),
-        CrewEvent::CollaborationTurn {
-            task,
-            agent,
-            turn,
-            content,
-        } if content.len() > max => Some(CrewEvent::CollaborationTurn {
-            task: task.clone(),
-            agent: agent.clone(),
-            turn: *turn,
-            content: format!(
-                "{}... [truncated, {} total bytes]",
-                truncate_utf8(content, max),
-                content.len()
-            ),
-        }),
-        _ => None,
-    }
-}
+mod sse_view;
+use sse_view::maybe_truncate_event;
+#[cfg(test)]
+use sse_view::truncate_utf8;
 
 fn cursor_error_response(error: RunEventCursorError) -> (StatusCode, Json<serde_json::Value>) {
     let (status, code) = match &error {

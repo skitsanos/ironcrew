@@ -90,9 +90,10 @@ pub async fn run_single_task(
     memory: &MemoryStore,
     messagebus: &MessageBus,
     should_stream: bool,
-    before_task_hook: Option<Vec<u8>>,
-    after_task_hook: Option<Vec<u8>>,
+    before_task_hook: Option<crate::engine::executor::TaskHook>,
+    after_task_hook: Option<crate::engine::executor::TaskHook>,
     ask_human: Option<AskHumanContext>,
+    eventbus: &crate::engine::eventbus::EventBus,
 ) -> (
     String,
     String,
@@ -163,9 +164,10 @@ pub async fn run_single_task(
             should_stream,
             None,
             None,
-            before_task_hook.as_deref(),
-            after_task_hook.as_deref(),
+            before_task_hook.as_ref(),
+            after_task_hook.as_ref(),
             ask_human.as_ref(),
+            Some(eventbus),
         );
         match timeout_excluding_human_wait(timeout_dur, ask_human.as_ref(), result).await {
             Ok(Ok((out, reas, _usage))) => break (Ok(out), reas),

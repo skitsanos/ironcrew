@@ -860,7 +860,6 @@ impl AgentDialog {
             std::io::Write::flush(&mut std::io::stderr()).ok();
         }
 
-        // Tool-call loop (mirrors LuaConversation::run_turn)
         let mut accumulated_reasoning = String::new();
         let reasoning_limit = max_reasoning_bytes();
         let mut reasoning_truncated = false;
@@ -910,6 +909,7 @@ impl AgentDialog {
                 accumulated_content = content;
                 break;
             }
+            crate::llm::tool_grants::validate_tool_batch(&tool_schemas, &response.tool_calls)?;
 
             rounds += 1;
             if rounds > self.max_tool_rounds {

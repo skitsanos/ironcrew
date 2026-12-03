@@ -192,11 +192,11 @@ describe("repository integration policy", () => {
   test("the PostgreSQL support floor is consistent across runtime, docs, and CI", async () => {
     const runtime = await Bun.file(join(repository, "src/engine/pg_runtime.rs")).text();
     const floor = runtime.match(/MINIMUM_POSTGRES_MAJOR: u32 = (\d+);/)?.[1];
-    expect(floor).toBe("17");
+    expect(floor).toBe("18");
     for (const doc of ["docs/storage.md", "docs/cli.md", "docs/cloud-deployment.md", "AGENTS.md"]) {
       const text = await Bun.file(join(repository, doc)).text();
       expect(text).toContain(`PostgreSQL ${floor}+`);
-      expect(text).not.toMatch(/PostgreSQL 1[0-6]\+/);
+      expect(text).not.toMatch(/PostgreSQL 1[0-7]\+/);
     }
     const ci = Bun.YAML.parse(await Bun.file(join(repository, ".github/workflows/ci.yml")).text()) as {
       jobs: Record<string, {

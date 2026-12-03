@@ -48,18 +48,18 @@ pub(crate) fn validate_url_with_private_access(
         ));
     }
 
-    let host = parsed.host_str().ok_or("URL has no host")?;
+    let host = parsed.host().ok_or("URL has no host")?;
     if allow_private {
         return Ok(());
     }
-    if host.trim_end_matches('.').eq_ignore_ascii_case("localhost") {
-        return check_ip(IpAddr::V4(Ipv4Addr::LOCALHOST), policy);
+    match host {
+        url::Host::Ipv4(ip) => check_ip(ip.into(), policy),
+        url::Host::Ipv6(ip) => check_ip(ip.into(), policy),
+        url::Host::Domain(name) if name.trim_end_matches('.').eq_ignore_ascii_case("localhost") => {
+            check_ip(Ipv4Addr::LOCALHOST.into(), policy)
+        }
+        url::Host::Domain(_) => Ok(()),
     }
-    if let Ok(ip) = host.parse::<IpAddr>() {
-        return check_ip(ip, policy);
-    }
-
-    Ok(())
 }
 
 fn ipv4_in_prefix(address: Ipv4Addr, network: Ipv4Addr, prefix: u32) -> bool {
@@ -271,62 +271,16 @@ pub fn secure_no_redirect_client(
         .build()
 }
 
-/// SSRF-aware redirect policy that additionally refuses to leave the original
-/// origin.
-///
-/// reqwest strips only `Authorization`/`Cookie`-style headers across hosts, so
-/// a request carrying a secret in a custom header (`x-api-key`, a configured
-/// `api_key` header) would hand that secret to whatever public host a 3xx
-/// pointed at. Callers that send such headers use this policy so a redirect can
-/// never move the credential to another origin.
-pub(crate) fn same_origin_redirect_policy(
-    policy: OutboundNetworkPolicy,
-    allow_private: bool,
-) -> reqwest::redirect::Policy {
-    reqwest::redirect::Policy::custom(move |attempt| {
-        if attempt.previous().len() >= 10 {
-            return attempt.error("too many redirects (max 10)".to_string());
-        }
-        let Some(origin) = attempt.previous().first() else {
-            return attempt.error("redirect without an originating URL".to_string());
-        };
-        let target = attempt.url();
-        let same_origin = target.scheme() == origin.scheme()
-            && target.host_str() == origin.host_str()
-            && target.port_or_known_default() == origin.port_or_known_default();
-        if !same_origin {
-            return attempt.error(
-                "refusing to follow a cross-origin redirect on a request carrying credentials"
-                    .to_string(),
-            );
-        }
-        match validate_url_with_private_access(target.as_str(), policy, allow_private) {
-            Ok(()) => attempt.follow(),
-            Err(reason) => attempt.error(reason),
-        }
-    })
-}
+mod redirect;
 
-#[allow(dead_code)] // public helper retained for embedders; built-ins use a captured override
+pub(crate) use redirect::same_origin_redirect_policy;
+use redirect::ssrf_redirect_policy_with_private_access;
+
+#[allow(dead_code)] // public helper retained for embedders; tools use a captured override
 pub fn ssrf_redirect_policy_with_policy(
     policy: OutboundNetworkPolicy,
 ) -> reqwest::redirect::Policy {
     ssrf_redirect_policy_with_private_access(policy, private_ips_override_enabled())
-}
-
-fn ssrf_redirect_policy_with_private_access(
-    policy: OutboundNetworkPolicy,
-    allow_private: bool,
-) -> reqwest::redirect::Policy {
-    reqwest::redirect::Policy::custom(move |attempt| {
-        if attempt.previous().len() >= 10 {
-            return attempt.error("too many redirects (max 10)".to_string());
-        }
-        match validate_url_with_private_access(attempt.url().as_str(), policy, allow_private) {
-            Ok(()) => attempt.follow(),
-            Err(reason) => attempt.error(reason),
-        }
-    })
 }
 
 #[cfg(test)]

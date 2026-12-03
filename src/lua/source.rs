@@ -83,6 +83,41 @@ pub fn read_lua_source(path: &Path) -> Result<String> {
     read_lua_source_with_limit(path, configured_source_limit()?)
 }
 
+/// Compile bytes supplied by a flow or tool strictly as Lua text.
+#[track_caller]
+pub(crate) fn load_text<'a>(
+    lua: &mlua::Lua,
+    source: impl mlua::chunk::AsChunk + 'a,
+) -> mlua::chunk::Chunk<'a> {
+    lua.load(source).set_mode(mlua::chunk::ChunkMode::Text)
+}
+
+pub(crate) fn restrict_standard_library(lua: &mlua::Lua) -> mlua::Result<()> {
+    super::native_strings::install(lua)?;
+    let globals = lua.globals();
+    globals.set("loadfile", mlua::Nil)?;
+    globals.set("dofile", mlua::Nil)?;
+    globals
+        .get::<mlua::Table>("string")?
+        .set("dump", mlua::Nil)?;
+    // Lua's loader enforces text mode on both direct strings and reader
+    // callbacks, including when a reader splits a chunk across calls.
+    let load = load_text(
+        lua,
+        r#"
+        local original_load = load
+        return function(chunk, name, mode, ...)
+            if mode == "b" then
+                return nil, "only text Lua chunks are permitted"
+            end
+            return original_load(chunk, name, "t", ...)
+        end
+        "#,
+    )
+    .eval::<mlua::Function>()?;
+    globals.set("load", load)
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;

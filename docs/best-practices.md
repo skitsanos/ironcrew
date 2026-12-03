@@ -468,7 +468,8 @@ prompts. Cached tokens are tracked in run records.
 **Token tracking.** Monitor `usage.coverage` and `usage.settled` in run records.
 Token subtotals have decimal-string `known` values (or null) and a `complete`
 flag. Unknown usage is not zero cost; see [usage accounting](usage-accounting.md).
-Use the SSE `task_completed` event for per-task breakdowns.
+Use the SSE `task_completed` and `task_failed` events for per-task usage. Each
+event contains the usage of one invocation, including recovery handlers.
 
 **Model routing.** Route cheap tasks to fast models and expensive tasks to
 capable models. This is the highest-impact optimization for multi-task crews.

@@ -1,5 +1,13 @@
 use super::*;
 
+const NON_PUBLIC_IPV6_URLS: [&str; 5] = [
+    "http://[::1]/",
+    "http://[fd00::1]/",
+    "http://[fe80::1]/",
+    "http://[::ffff:127.0.0.1]/",
+    "http://[::ffff:169.254.169.254]/",
+];
+
 fn v4(value: &str) -> IpAddr {
     IpAddr::V4(value.parse().expect("valid test IPv4"))
 }
@@ -87,6 +95,91 @@ fn loopback_only_policy_does_not_allow_other_private_ranges() {
 fn rejects_bad_scheme_and_defers_hostname_resolution() {
     assert!(validate_url_not_private("file:///etc/passwd").is_err());
     assert!(validate_url_not_private("http://definitely-not-a-real-host.invalid/").is_ok());
+}
+
+#[test]
+fn ipv6_url_literals_follow_the_same_policy_as_addresses() {
+    for (url, public, with_loopback) in [
+        ("http://[::1]/", false, true),
+        ("http://[fd00::1]/", false, false),
+        ("http://[fe80::1]/", false, false),
+        ("http://[::ffff:127.0.0.1]/", false, true),
+        ("http://[::ffff:169.254.169.254]/", false, false),
+        ("https://[2606:4700:4700::1111]/", true, true),
+    ] {
+        assert_eq!(
+            validate_url_with_private_access(url, OutboundNetworkPolicy::PublicOnly, false).is_ok(),
+            public,
+            "public-only policy for {url}"
+        );
+        assert_eq!(
+            validate_url_with_private_access(url, OutboundNetworkPolicy::AllowLoopback, false)
+                .is_ok(),
+            with_loopback,
+            "loopback opt-in for {url}"
+        );
+    }
+}
+
+#[test]
+fn both_redirect_policies_recheck_ipv6_even_for_same_origin() {
+    for url in NON_PUBLIC_IPV6_URLS {
+        let target = url::Url::parse(url).unwrap();
+        for require_same_origin in [false, true] {
+            let error = super::redirect::validate_redirect(
+                &target,
+                std::slice::from_ref(&target),
+                OutboundNetworkPolicy::PublicOnly,
+                false,
+                require_same_origin,
+            )
+            .expect_err("redirects must honor the address policy");
+            assert!(error.contains("private/internal IP"), "{error}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn lua_http_and_web_scrape_deny_non_public_ipv6_before_fetch() {
+    use crate::lua::sandbox::create_crew_lua_with_policy;
+    use crate::tools::{
+        Tool, ToolCallContext, runtime_policy::LuaVmPolicy, web_scrape::WebScrapeTool,
+    };
+
+    let vm = create_crew_lua_with_policy(Vec::new(), LuaVmPolicy::for_test(8_192, false)).unwrap();
+    let http: mlua::Table = vm.globals().get("http").unwrap();
+    let get: mlua::Function = http.get("get").unwrap();
+    let scrape = WebScrapeTool::with_policy_for_test(None, 8_192, false);
+    for url in NON_PUBLIC_IPV6_URLS {
+        let lua_error = get.call_async::<mlua::Table>(url).await.unwrap_err();
+        assert!(lua_error.to_string().contains("SSRF blocked"));
+        let scrape_error = scrape
+            .execute(serde_json::json!({"url": url}), &ToolCallContext::default())
+            .await
+            .unwrap_err();
+        assert!(scrape_error.to_string().contains("private/internal IP"));
+    }
+}
+
+#[tokio::test]
+async fn http_request_does_not_connect_to_a_local_ipv6_listener() {
+    use crate::tools::{Tool, ToolCallContext, http_request::HttpRequestTool};
+
+    let listener = std::net::TcpListener::bind((Ipv6Addr::LOCALHOST, 0)).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    let error = HttpRequestTool::with_policy_for_test(8_192, false)
+        .execute(
+            serde_json::json!({"url": url, "method": "GET", "timeout_secs": 1}),
+            &ToolCallContext::default(),
+        )
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("private/internal IP"));
+    assert_eq!(
+        listener.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
 }
 
 #[test]

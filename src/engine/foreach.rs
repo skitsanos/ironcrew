@@ -10,6 +10,9 @@ use crate::llm::provider::LlmProvider;
 use crate::tools::registry::ToolRegistry;
 use crate::utils::error::Result;
 
+mod output_budget;
+use output_budget::reserve_foreach_output;
+
 const DEFAULT_FOREACH_MAX_ITEMS: usize = 100;
 const HARD_FOREACH_MAX_ITEMS: usize = 1_000;
 const DEFAULT_FOREACH_MAX_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
@@ -26,52 +29,6 @@ fn positive_env_usize(name: &str, default: usize, hard_max: usize) -> usize {
         .filter(|value| *value > 0)
         .map(|value| value.min(hard_max))
         .unwrap_or(default)
-}
-
-fn encoded_json_string_len(value: &str) -> usize {
-    struct Counter(usize);
-    impl std::io::Write for Counter {
-        fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
-            self.0 = self.0.saturating_add(buffer.len());
-            Ok(buffer.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
-    let mut counter = Counter(0);
-    if serde_json::to_writer(&mut counter, value).is_err() {
-        return usize::MAX;
-    }
-    counter.0
-}
-
-fn reserve_foreach_output(
-    task_name: &str,
-    output: &str,
-    encoded_bytes: &mut usize,
-    max_output_bytes: usize,
-) -> Result<()> {
-    let separator = usize::from(*encoded_bytes > 2);
-    let next = encoded_bytes
-        .checked_add(separator)
-        .and_then(|value| value.checked_add(encoded_json_string_len(output)))
-        .ok_or_else(|| crate::utils::error::IronCrewError::Task {
-            task: task_name.to_string(),
-            message: "foreach output size overflowed".into(),
-        })?;
-    if next > max_output_bytes {
-        return Err(crate::utils::error::IronCrewError::Task {
-            task: task_name.to_string(),
-            message: format!(
-                "foreach output exceeded IRONCREW_FOREACH_MAX_OUTPUT_BYTES ({max_output_bytes})"
-            ),
-        });
-    }
-    *encoded_bytes = next;
-    Ok(())
 }
 
 fn char_prefix(value: &str, max_chars: usize) -> (&str, bool) {
@@ -338,9 +295,10 @@ pub async fn execute_foreach_task(
     max_tool_rounds: usize,
     stream: bool,
     max_concurrent: usize,
-    before_task_hook: Option<&[u8]>,
-    after_task_hook: Option<&[u8]>,
+    before_task_hook: Option<&crate::engine::executor::TaskHook>,
+    after_task_hook: Option<&crate::engine::executor::TaskHook>,
     ask_human: Option<&crate::engine::input_bridge::AskHumanContext>,
+    eventbus: &crate::engine::eventbus::EventBus,
 ) -> Result<ForeachOutcome> {
     let tracker = crate::llm::scope::child_scope(provider)?;
     let scoped = crate::llm::scope::borrow_with_usage_tracker(provider, tracker.clone());
@@ -476,6 +434,7 @@ pub async fn execute_foreach_task(
                 before_task_hook,
                 after_task_hook,
                 ask_human,
+                Some(eventbus),
             )
             .await
         });
@@ -555,6 +514,7 @@ pub async fn execute_foreach_task(
                 before_task_hook,
                 after_task_hook,
                 ask_human,
+                Some(eventbus),
             )
             .await
             {

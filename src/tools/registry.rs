@@ -112,7 +112,12 @@ impl ToolRegistry {
     pub fn schemas_for(&self, tool_names: &[String]) -> Vec<ToolSchema> {
         tool_names
             .iter()
-            .filter_map(|name| self.tools.get(name).map(|t| t.schema()))
+            .filter_map(|name| {
+                let mut schema = self.tools.get(name)?.schema();
+                // Dispatch uses the registry key. Schema metadata cannot grant a different key.
+                schema.name.clone_from(name);
+                Some(schema)
+            })
             .collect()
     }
 

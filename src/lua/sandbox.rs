@@ -14,6 +14,7 @@ use crate::lua::limits::install_lua_limits;
 use crate::tools::runtime_policy::LuaVmPolicy;
 
 mod eval_vm;
+mod template;
 pub(crate) use eval_vm::{create_eval_lua, fresh_eval_environment};
 
 // Regexes are cached per worker thread. Bound both the number and compiled
@@ -797,28 +798,7 @@ fn register_lua_globals_with_policy(lua: &Lua, vm_policy: LuaVmPolicy) -> LuaRes
     )?;
     lua.globals().set("validate_json", validate_json_fn)?;
 
-    // template(template_string, data_table) -> rendered string
-    let template_fn = lua.create_function(move |_, (tpl, data): (LuaString, mlua::Table)| {
-        let tpl = tpl.to_str()?;
-        ensure_input_limit(&tpl, MAX_LUA_TEMPLATE_BYTES, "template source")?;
-        let json_data = lua_table_to_json_with_limits(&data, json_limits)?;
-        let mut tera = tera::Tera::default();
-        tera.add_raw_template("inline", &tpl)
-            .map_err(|e| mlua::Error::external(format!("Template error: {}", e)))?;
-        let context = tera::Context::from_serialize(&json_data)
-            .map_err(|e| mlua::Error::external(format!("Template context error: {}", e)))?;
-        let mut writer =
-            LimitedOutputWriter::new(MAX_LUA_TEMPLATE_OUTPUT_BYTES, tpl.len(), "template output");
-        let render_result = tera.render_to("inline", &context, &mut writer);
-        if writer.exceeded {
-            return Err(mlua::Error::external(format!(
-                "template output exceeds the {MAX_LUA_TEMPLATE_OUTPUT_BYTES}-byte hard limit"
-            )));
-        }
-        render_result.map_err(|e| mlua::Error::external(format!("Template render error: {e}")))?;
-        Ok(writer.into_string())
-    })?;
-    lua.globals().set("template", template_fn)?;
+    template::install(lua, json_limits)?;
 
     // http namespace — async HTTP client for Lua scripts
     let http_table = lua.create_table()?;
@@ -1187,14 +1167,7 @@ pub(crate) fn create_crew_lua_with_policy(
     )
     .exec()?;
 
-    // Remove dangerous globals
-    lua.load(
-        r#"
-        loadfile = nil
-        dofile = nil
-        "#,
-    )
-    .exec()?;
+    crate::lua::source::restrict_standard_library(&lua)?;
 
     register_lua_globals_with_policy(&lua, vm_policy)?;
     crate::lua::require::install_require(&lua, lib_dirs)?;
@@ -1267,11 +1240,10 @@ pub(crate) fn create_tool_lua_with_execution_policy(
     )?;
     install_lua_limits(&lua, vm_policy.limits())?;
 
-    // Remove any potentially dangerous globals
+    crate::lua::source::restrict_standard_library(&lua)?;
+    // Remove tool-inaccessible standard libraries.
     lua.load(
         r#"
-        loadfile = nil
-        dofile = nil
         require = nil
         os = nil
         io = nil
@@ -1424,22 +1396,6 @@ mod resource_limit_tests {
         let too_many_captures = "()".repeat(MAX_REGEX_CAPTURE_GROUPS + 1);
         let error = get_or_compile_regex(&too_many_captures).unwrap_err();
         assert!(error.to_string().contains("capture groups"));
-    }
-
-    #[test]
-    fn template_rendering_stops_at_writer_budget() {
-        let lua = lua();
-        let template: mlua::Function = lua.globals().get("template").unwrap();
-        let data = lua.create_table().unwrap();
-        data.set("value", "x".repeat(1024 * 1024)).unwrap();
-        let source = "{{ value }}".repeat(9);
-        let error = template
-            .call::<String>((source, data))
-            .expect_err("render_to writer must stop an oversized expansion");
-        assert!(
-            error.to_string().contains("template output"),
-            "unexpected error: {error}"
-        );
     }
 
     #[test]
@@ -1759,3 +1715,6 @@ mod env_tests {
         unset("IRONCREW_ENV_ALLOWLIST");
     }
 }
+
+#[cfg(test)]
+mod text_loading_tests;

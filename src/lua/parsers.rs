@@ -638,8 +638,7 @@ fn parse_tool_source(
     }
     let table: Table = {
         let _execution = LuaExecutionGuard::begin(&tool_lua).map_err(IronCrewError::Lua)?;
-        tool_lua
-            .load(source.as_ref())
+        super::source::load_text(&tool_lua, source.as_ref())
             .into_function()
             .map_err(IronCrewError::Lua)?
             .call(())
@@ -714,8 +713,7 @@ fn parse_agent_source(
     }
     let table: Table = {
         let _execution = LuaExecutionGuard::begin(&tool_lua).map_err(IronCrewError::Lua)?;
-        tool_lua
-            .load(source.as_ref())
+        super::source::load_text(&tool_lua, source.as_ref())
             .into_function()
             .map_err(IronCrewError::Lua)?
             .call(())

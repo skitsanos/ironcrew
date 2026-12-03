@@ -46,7 +46,11 @@ pub(super) fn validate_flow(
     let entrypoint_valid = loader.entrypoint().is_some_and(|entrypoint| {
         crate::lua::source::read_lua_source(entrypoint)
             .ok()
-            .is_some_and(|script| lua.load(&script).into_function().is_ok())
+            .is_some_and(|script| {
+                crate::lua::source::load_text(&lua, &script)
+                    .into_function()
+                    .is_ok()
+            })
     });
     Ok(serde_json::json!({
         "flow": flow,

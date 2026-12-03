@@ -136,8 +136,7 @@ pub async fn invoke_subflow(
     // ── Execute the sub-flow script ────────────────────────────────────────
     let sub_result: Value = {
         let _execution = LuaExecutionGuard::begin(&sub_lua)?;
-        sub_lua
-            .load(prepared.script.as_ref())
+        super::source::load_text(&sub_lua, prepared.script.as_ref())
             .set_name(prepared.source_name)
             .eval_async()
             .await?

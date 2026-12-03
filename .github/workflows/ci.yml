@@ -113,8 +113,8 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       postgres-floor:
-        # Release-time floor, retained throughout IronCrew 4.x.
-        image: postgres:17
+        # Release-time floor, retained throughout IronCrew 5.x.
+        image: postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: ironcrew_ci_admin

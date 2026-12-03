@@ -59,7 +59,7 @@
 
 ## Multi-replica and deployment boundaries
 
-- PostgreSQL 17+ is IronCrew 4.x's shared durable coordination layer. At each
+- PostgreSQL 18+ is IronCrew 5.x's shared durable coordination layer. At each
   IronCrew major release, choose the older of the two latest stable PostgreSQL
   majors as the minimum and retain that floor throughout the IronCrew major's
   lifetime. Record floor changes in the release's breaking changes; a new
@@ -78,7 +78,7 @@
   PostgreSQL databases or containers and remove only resources created by the
   test. Never point a test at shared or production infrastructure.
 - Docker-backed PostgreSQL tests cover both ends of the support window: the
-  floor image (`postgres:17`) and the latest stable release.
+  floor image (`postgres:18`) and the latest stable release.
   Pull the moving `postgres:latest` tag immediately before a local run, reuse
   that tag across test suites, and keep CI on both the floor image and
   `postgres:latest`.

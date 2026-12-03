@@ -72,15 +72,18 @@ When a dependency fails, all downstream tasks are automatically skipped.
 
 ## Context Interpolation
 
-Task fields support `${...}` expressions that resolve at execution time.
-
-Use `${results.task_name.field}` to reference completed task data:
+Task descriptions, expected output, and context support `${...}` expressions.
+Use `${results.task_name.field}` for a completed task listed in `depends_on`.
+Task graph validation rejects unknown fields and references outside that list.
+If a referenced result is still missing at execution, IronCrew substitutes
+an empty string and emits a warning in the logs and run event stream.
 
 | Expression                            | Returns                                  |
 |---------------------------------------|------------------------------------------|
 | `${results.task_name.output}`         | The output text of the completed task    |
 | `${results.task_name.success}`        | `"true"` or `"false"`                    |
 | `${results.task_name.agent}`          | Name of the agent that handled the task  |
+| `${results.task_name.task}`           | Name of the completed task               |
 | `${results.task_name.duration_ms}`    | Execution time in milliseconds           |
 | `${results.task_name.reasoning}`      | Reasoning/thinking captured from the model (if available) |
 | `${results.task_name.usage.settled.prompt_tokens.known}` | Known prompt-token subtotal (decimal string or null) |
@@ -108,14 +111,23 @@ A Lua expression evaluated at runtime. The task only executes if it returns a tr
 value. The expression has access to a `results` table where each completed task entry
 has `output` (raw string), `success` (boolean), and `agent` (string) fields.
 
-If a task's output is valid JSON, its top-level fields are automatically parsed and
-merged into the entry — so you can access nested fields directly:
+Conditions read task data through `results`. IronCrew evaluates the Lua
+source as written. Placeholders such as `${results.parse.output}` are available
+in task descriptions. In a condition, use `results.parse.output` as a Lua
+value. `ironcrew validate --evaluate` warns when a constructed condition still
+contains a result placeholder.
+
+If the output is a JSON object within the Lua JSON conversion limits, its
+fields are available under `results.<task>.json`. Top-level fields are also
+available directly on the task entry, except for the reserved names `output`,
+`success`, `agent`, and `json`. For example, an output object with its own
+`success` field exposes that value through `results.<task>.json.success`.
 
 ```lua
 -- Task "parse" returned: {"hasUnknowns": true, "speakers": [...]}
--- Both of these work:
-condition = "results.parse.success"           -- standard field
-condition = "results.parse.hasUnknowns"       -- parsed from JSON output
+condition = "results.parse.success"           -- engine field
+condition = "results.parse.json.hasUnknowns"  -- parsed JSON field
+condition = "results.parse.hasUnknowns"        -- shorthand for a non-reserved field
 
 crew:add_task({
     name = "resolve_unknowns",
@@ -168,6 +180,12 @@ When `risky_task` fails:
 4. The fallback task executes
 5. If the fallback succeeds, `risky_task` is marked as recovered: `"Recovered via 'fallback': <output>"`
 6. If the fallback also fails, `risky_task` remains failed
+
+The handler emits an assignment and its own terminal event. On recovery the
+original task then emits `task_completed` with the handler name and original
+error under `recovery`. If recovery fails, both tasks emit `task_failed`.
+Usage in each event belongs to that invocation, including when a handler runs
+more than once.
 
 Provider error text is untrusted data: `${env.NAME}` and `${results.task.output}`
 inside diagnostics remain literal. Diagnostics bypass interpolation and task hooks,

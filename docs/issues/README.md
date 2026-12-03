@@ -6,7 +6,7 @@ priority, area, and title. The registry is generated with
 `bun run scripts/issues_registry.ts generate` and verified with
 `bun run scripts/issues_registry.ts check`.
 
-- Total findings: 61
+- Total findings: 74
 - Active findings: 0
 - Issued-through marker: [HIGH_WATER_MARK](./HIGH_WATER_MARK)
 - Historical audit evidence: [AUDIT_EVIDENCE.md](./AUDIT_EVIDENCE.md)
@@ -74,3 +74,16 @@ priority, area, and title. The registry is generated with
 | [IC-059](./IC-059.md) | P2 | Resolved | Toolchain and verification policy | Pre-push gate outlives the SSH push session, so a passing gate cannot complete the push |
 | [IC-060](./IC-060.md) | P3 | Resolved | Toolchain and verification policy | Pre-push gate does not deny Rust warnings as CI does |
 | [IC-061](./IC-061.md) | P2 | Resolved | MCP tool integrity | MCP discovery silently overwrites ambiguous tool identities |
+| [IC-062](./IC-062.md) | P1 | Resolved | Outbound network policy | SSRF guard accepts bracketed IPv6 literals for private and loopback targets |
+| [IC-063](./IC-063.md) | P1 | Resolved | Agent tool authorization | Tool dispatch does not enforce the per-agent tool grant |
+| [IC-064](./IC-064.md) | P2 | Resolved | Orchestration conditions | Task JSON output overwrites engine fields in the condition context |
+| [IC-065](./IC-065.md) | P2 | Resolved | Orchestration conditions | Task output is interpolated into condition Lua source |
+| [IC-066](./IC-066.md) | P2 | Resolved | Agent filesystem policy | Agent write floor permits state, credential-named, and workflow paths |
+| [IC-067](./IC-067.md) | P2 | Resolved | Lua sandbox | Lua sandboxes load precompiled bytecode |
+| [IC-068](./IC-068.md) | P2 | Resolved | Lua resource limits | Lua time limits do not bound C library calls and conditions block Tokio workers |
+| [IC-069](./IC-069.md) | P3 | Resolved | Provider HTTP bounds | Provider SSE line buffer rescans unterminated lines quadratically |
+| [IC-070](./IC-070.md) | P3 | Resolved | Tool resource limits | Template rendering has no CPU or time bound |
+| [IC-071](./IC-071.md) | P3 | Resolved | Task interpolation | Documented result interpolation paths resolve to empty strings |
+| [IC-072](./IC-072.md) | P3 | Resolved | Run events | Recovered tasks and their error handlers emit no terminal task events |
+| [IC-073](./IC-073.md) | P2 | Resolved | Tool resource limits | Template worker has no memory bound |
+| [IC-074](./IC-074.md) | P3 | Resolved | Tool resource limits | Template rendering fails immediately when four renders are active |

@@ -135,7 +135,7 @@ be exactly `sha256:` followed by 64 lowercase hexadecimal characters.
 
 ```json
 {
-  "version": "4.0.4",
+  "version": "5.0.0",
   "instance_id": "replica-a",
   "process_start_id": "9b0d1822-c5e8-4bf1-8b78-8133f9287710",
   "deployment": {
@@ -635,6 +635,19 @@ flows should avoid emitting secrets regardless of either cap. Run history and
 the `/flows/{flow}/runs/{id}` endpoint retain their independently bounded task
 results.
 
+### Error handler events
+
+When an `on_error` handler runs, it emits `task_assigned` with the original
+task's phase, followed by its own `task_completed` or `task_failed`. The
+original task's terminal event then follows. On recovery it is
+`task_completed` with `recovery.handler` and `recovery.original_error`. If
+the handler fails, the original task emits `task_failed` with its original
+error. The event byte limit also bounds recovery diagnostics.
+
+Each terminal event carries only the usage of that task invocation. If one
+handler is invoked repeatedly, its run record aggregates those invocations
+while its events report them individually.
+
 ### Event Types
 
 | Event                | Fields                                                        | Description                                  |
@@ -642,7 +655,7 @@ results.
 | `crew_started`       | `goal`, `agent_count`, `task_count`, `model`                  | Crew execution begins                        |
 | `phase_start`        | `phase`, `tasks`                                              | A new execution phase starts                 |
 | `task_assigned`      | `task`, `agent`, `phase`                                      | Task assigned to an agent                    |
-| `task_completed`     | `task`, `agent`, `duration_ms`, `success`, `output`, `usage` | Task finished successfully              |
+| `task_completed`     | `task`, `agent`, `duration_ms`, `success`, `output`, `usage`, `recovery?` | Task finished successfully              |
 | `task_failed`        | `task`, `agent`, `error`, `duration_ms`, `usage`                       | Task execution failed                        |
 | `task_skipped`       | `task`, `reason`                                              | Task skipped (condition evaluated false)     |
 | `task_thinking`      | `task`, `agent`, `content`                                    | Model reasoning/thinking (Anthropic, OpenAI Responses, DeepSeek, Kimi) |
@@ -1157,7 +1170,7 @@ curl http://localhost:3000/health
 ```json
 {
   "status": "ok",
-  "version": "4.0.4"
+  "version": "5.0.0"
 }
 ```
 
@@ -1172,7 +1185,7 @@ lifecycle withdrawal, readiness returns `503` with the exact current phase:
   "status": "not_ready",
   "component": "lifecycle",
   "lifecycle_state": "draining",
-  "version": "4.0.4"
+  "version": "5.0.0"
 }
 ```
 
@@ -1359,6 +1372,10 @@ default command.
 The image sets `IRONCREW_HOST=0.0.0.0`, so the published port is reachable
 without an extra bind flag. A host-built binary still defaults to `127.0.0.1`
 unless `PORT`, `IRONCREW_HOST`, or `--host` selects another address.
+Set `OPENAI_API_KEY` in the host environment before running an OpenAI-backed
+flow. The named volume holds the SQLite database and file outputs under
+`/data/outputs`. The image supplies the output root and disables MCP transports
+by default.
 ## Run and message token budgets
 
 [`IRONCREW_MAX_RUN_TOKENS`](token-budgets.md) applies per HTTP flow entrypoint
@@ -1366,7 +1383,3 @@ and separately per standalone conversation message. Run `usage.budget` persists
 with terminal records/events. Message responses add `request_usage`; their
 existing `usage` remains session-lifetime receipts. Budget-denied messages
 return HTTP 422 and a `budget` snapshot, never a successful assistant result.
-Set `OPENAI_API_KEY` in the host environment before running an OpenAI-backed
-flow. The named volume holds the SQLite database and file outputs under
-`/data/outputs`. The image supplies the output root and disables MCP transports
-by default.

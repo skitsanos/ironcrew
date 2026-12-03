@@ -59,7 +59,7 @@ reconcile files only when the user also asks for changes.
   not scrub unrelated inherited environment variables or replace disposable
   database admission.
 - The complete pre-push gate requires both `IRONCREW_TEST_PG_FLOOR_URL` for a
-  disposable `postgres:17` database and `IRONCREW_TEST_PG_URL` for disposable
+  disposable `postgres:18` database and `IRONCREW_TEST_PG_URL` for disposable
   `postgres:latest`. The shared runner checks both connections before any
   destructive tests and runs all five suites serially on each database.
   Missing URLs or incorrect versions fail the gate instead of skipping it.
@@ -120,8 +120,8 @@ repetitions, cost/token, latency, revision, and dirty-worktree boundaries.
 
 ## PostgreSQL and replica gate
 
-IronCrew 4.x keeps a PostgreSQL 17 floor for its lifetime; see
-`docs/storage.md#postgresql-support-policy`. Pull both `postgres:17` and
+IronCrew 5.x keeps a PostgreSQL 18 floor for its lifetime; see
+`docs/storage.md#postgresql-support-policy`. Pull both `postgres:18` and
 `postgres:latest` immediately before creating disposable databases, record
 each resolved server version/image digest, and use least-privilege test roles.
 Never reuse an existing data volume for a new major version. Set

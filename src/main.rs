@@ -15,6 +15,8 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand};
 #[path = "main/serve_address.rs"]
 mod serve_address;
+#[path = "main/template_allocator.rs"]
+mod template_allocator;
 use serve_address::{ServeEnvironment, resolve_serve_address};
 
 #[derive(Parser)]
@@ -194,6 +196,7 @@ fn command_path(command: &Commands) -> Option<&std::path::Path> {
 }
 
 fn main() {
+    tools::template_render::configure_cli_worker(template_allocator::enable);
     let cli = Cli::parse();
 
     // Load `.env` BEFORE the async runtime starts. `dotenvy` mutates the

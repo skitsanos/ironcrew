@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "exception_budget": 41,
+  "exception_budget": 39,
   "exceptions": [
     {
       "path": "src/api/admission.rs",
@@ -24,7 +24,7 @@
     },
     {
       "path": "src/api/handlers.rs",
-      "max_lines": 3635,
+      "max_lines": 3584,
       "rationale": "IC-011 baseline, ratcheted by IC-029 flow-inspection extraction: run HTTP handlers still combine readiness, idempotent execution, terminal persistence, cancellation, HITL, history, and run SSE coordination; extract route families before adding endpoints. IC-031/IC-034: run-store lookups distinguish missing from unavailable, and 5xx bodies are sanitized. IC-047: admission and lifecycle helpers extracted; ceiling ratcheted."
     },
     {
@@ -34,12 +34,12 @@
     },
     {
       "path": "src/cli/commands.rs",
-      "max_lines": 689,
-      "rationale": "IC-011 baseline after init extraction: run, validate, nodes, doctor, format, list, and export command implementations remain in one legacy command module; move another command family into a focused module before adding a command. Task 9: cmd_validate gained a feature-gated postgres operations validation step. IC-047: admission and lifecycle helpers extracted; ceiling ratcheted."
+      "max_lines": 563,
+      "rationale": "IC-011 baseline after init extraction: nodes, doctor, format, list, and export command implementations remain in one legacy command module; move another command family into a focused module before adding a command. Task 9: cmd_validate gained a feature-gated postgres operations validation step. IC-047: admission and lifecycle helpers extracted; ceiling ratcheted."
     },
     {
       "path": "src/cli/graph_extract.rs",
-      "max_lines": 704,
+      "max_lines": 703,
       "rationale": "IC-011 baseline: isolated Lua graph capture, stub-global registration, task normalization, and agent resolution form one extraction pipeline; split capture stubs from graph normalization before expanding either side. Bumped for the final-review fix wave's postgres.* stub (item F), which follows the existing http stub idiom exactly."
     },
     {
@@ -54,17 +54,17 @@
     },
     {
       "path": "src/engine/eventbus.rs",
-      "max_lines": 1745,
+      "max_lines": 1680,
       "rationale": "IC-011 baseline: event definitions, bounded in-memory replay, live broadcast, durable batching, sequence allocation, flush barriers, and metrics remain coupled; extract the durable writer before new journal behavior."
     },
     {
       "path": "src/engine/executor.rs",
-      "max_lines": 359,
+      "max_lines": 354,
       "rationale": "IC-035 ratchet after extracting bounded prompt assembly: task context, provider/tool-loop dispatch, and standalone task dispatch form the current executor boundary; extract provider-round handling before adding another responsibility. IC-052 moves trusted/literal prompt assembly into executor/prompt.rs and ratchets the ceiling."
     },
     {
       "path": "src/engine/foreach.rs",
-      "max_lines": 632,
+      "max_lines": 592,
       "rationale": "IC-011 baseline: bounded item serialization, template substitution, child-task construction, and foreach execution share resource-limit invariants; extract bounded encoding before adding expansion formats."
     },
     {
@@ -99,7 +99,7 @@
     },
     {
       "path": "src/engine/orchestrator.rs",
-      "max_lines": 735,
+      "max_lines": 623,
       "rationale": "IC-011 baseline: sequential, hierarchical, collaborative, and foreach task scheduling share context propagation, dependency checks, hooks, and output accounting; split orchestration strategies before adding another mode. IC-047: admission and lifecycle helpers extracted; ceiling ratcheted."
     },
     {
@@ -124,7 +124,7 @@
     },
     {
       "path": "src/engine/task.rs",
-      "max_lines": 365,
+      "max_lines": 342,
       "rationale": "IC-011 baseline: task configuration, execution modes, dependency and retry fields, output state, and bounded validation form one domain model; extract validation or tests before expanding the task schema."
     },
     {
@@ -164,18 +164,18 @@
     },
     {
       "path": "src/lua/parsers.rs",
-      "max_lines": 744,
+      "max_lines": 742,
       "rationale": "IC-011 baseline: Agent, Task, and Tool Lua-table parsing shares bounded field validation plus snapshot-backed source loading; split definition parsers from file loading before extending the DSL. Agent-level reasoning_effort (Agent::chat_request) adjusted this count."
     },
     {
       "path": "src/lua/sandbox.rs",
-      "max_lines": 1761,
+      "max_lines": 1720,
       "rationale": "IC-011 priority debt: sandbox global registration still combines bounded regex, JSON, Base64, logging, templates, filesystem, HTTP, and schema helpers; extract capability families before adding another global. IC-021: sandboxed evaluation VM wired in (implementation lives in sandbox/eval_vm.rs)."
     },
     {
       "path": "src/mcp/config.rs",
-      "max_lines": 733,
-      "rationale": "IC-011 baseline: MCP stdio and HTTP configuration parsing shares bounded maps and lists, command allowlisting, URL policy, namespacing, and validation tests; split transport validators before adding configuration fields."
+      "max_lines": 680,
+      "rationale": "IC-062 extracts HTTP destination policy. MCP configuration parsing still shares bounded maps and lists, command allowlisting, namespacing, and validation tests."
     },
     {
       "path": "src/tools/approval.rs",
@@ -189,23 +189,13 @@
     },
     {
       "path": "src/tools/project_fs.rs",
-      "max_lines": 374,
+      "max_lines": 334,
       "rationale": "IC-011 baseline: project path validation, capability-based no-follow reads, bounded UTF-8 and byte reads, atomic writes, syncing, and regular-file collection share one filesystem security boundary."
     },
     {
       "path": "src/tools/shell.rs",
       "max_lines": 307,
       "rationale": "IC-011 baseline: shell policy integration, process-group ownership, bounded stdout and stderr draining, timeout termination, tool dispatch, and tests share one cancellation-safe process lifecycle."
-    },
-    {
-      "path": "src/utils/http.rs",
-      "max_lines": 327,
-      "rationale": "IC-011 baseline: bounded HTTP body reads, header collection, limited JSON serialization, UTF-8 truncation, and line buffering share reusable byte-accounting invariants; extract tests before adding helpers."
-    },
-    {
-      "path": "src/utils/network.rs",
-      "max_lines": 333,
-      "rationale": "IC-011 baseline: outbound URL and IP policy, private-range classification, safe DNS resolution, redirect enforcement, secure client construction, and tests form one SSRF-defense boundary."
     }
   ]
 }

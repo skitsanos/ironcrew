@@ -74,6 +74,10 @@ fn fixture(
     tool_rounds: usize,
     with_bridge: bool,
 ) -> (mlua::Lua, Arc<InputBridge>) {
+    ironcrew::tools::template_render::configure_worker_executable(
+        env!("CARGO_BIN_EXE_ironcrew").into(),
+    )
+    .unwrap();
     let lua = create_crew_lua().expect("create_crew_lua");
     let provider = Box::new(GatedToolProvider {
         calls: AtomicUsize::new(0),

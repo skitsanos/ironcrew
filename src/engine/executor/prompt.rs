@@ -1,5 +1,18 @@
 use super::TaskExecutionContext;
-use crate::engine::interpolate::interpolate_bounded;
+use crate::engine::interpolate::interpolate_for_task;
+
+impl TaskExecutionContext<'_> {
+    pub(super) fn interpolate(&self, template: &str, max_chars: usize) -> String {
+        interpolate_for_task(
+            template,
+            self.completed_results,
+            max_chars,
+            &self.task.name,
+            self.eventbus,
+        )
+        .0
+    }
+}
 
 const PROMPT_TRUNCATION_MARKER: &str = "\n\n[... prompt truncated due to size limit]";
 
@@ -17,8 +30,7 @@ pub(super) fn user_prompt(
         ("Additional context: ", &context.task.context),
     ] {
         if let Some(template) = template {
-            let (text, _) = interpolate_bounded(template, context.completed_results, max_chars);
-            prompt.section(label, &text);
+            prompt.section(label, &context.interpolate(template, max_chars));
         }
     }
     if !context.memory_context.is_empty() {

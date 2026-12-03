@@ -2,12 +2,12 @@ use std::collections::HashMap;
 
 mod hooks;
 mod prompt;
-
+pub use hooks::TaskHook;
 use hooks::{run_after_hook, run_before_hook};
 
 use crate::engine::agent::Agent;
-use crate::engine::interpolate::{interpolate_bounded, prompt_char_limit};
 use crate::engine::task::{Task, TaskResult};
+use crate::engine::{eventbus::EventBus, interpolate::prompt_char_limit};
 use crate::llm::final_response::require_final_content;
 use crate::llm::provider::*;
 use crate::tools::ToolCallContext;
@@ -28,10 +28,11 @@ pub struct TaskExecutionContext<'a> {
     pub should_stream: bool,
     pub prompt_cache_key: Option<String>,
     pub prompt_cache_retention: Option<String>,
-    pub before_task_hook: Option<&'a [u8]>,
-    pub after_task_hook: Option<&'a [u8]>,
+    pub before_task_hook: Option<&'a TaskHook>,
+    pub after_task_hook: Option<&'a TaskHook>,
     /// Human-input transport for the agent-facing `ask_human` tool.
     pub ask_human: Option<&'a crate::engine::input_bridge::AskHumanContext>,
+    pub eventbus: Option<&'a EventBus>,
 }
 
 impl<'a> TaskExecutionContext<'a> {
@@ -48,14 +49,9 @@ impl<'a> TaskExecutionContext<'a> {
         let provider = crate::llm::scope::borrow_with_usage_tracker(self.provider, tracker.clone());
         let max_prompt_chars = prompt_char_limit();
         // Run before_task hook if present
-        let raw_description = interpolate_bounded(
-            &self.task.description,
-            self.completed_results,
-            max_prompt_chars,
-        )
-        .0;
-        let description = if let Some(bytecode) = self.before_task_hook {
-            run_before_hook(bytecode, &self.task.name, &raw_description)
+        let raw_description = self.interpolate(&self.task.description, max_prompt_chars);
+        let description = if let Some(hook) = self.before_task_hook {
+            run_before_hook(hook, &self.task.name, raw_description).await?
         } else {
             raw_description
         };
@@ -157,8 +153,8 @@ impl<'a> TaskExecutionContext<'a> {
                 let content = require_final_content(response.content)?;
 
                 // Run after_task hook if present
-                let final_output = if let Some(bytecode) = self.after_task_hook {
-                    run_after_hook(bytecode, &self.task.name, &content, true)
+                let final_output = if let Some(hook) = self.after_task_hook {
+                    run_after_hook(hook, &self.task.name, content, true).await?
                 } else {
                     content
                 };
@@ -183,11 +179,7 @@ impl<'a> TaskExecutionContext<'a> {
                 ));
             }
 
-            if !has_tools {
-                return Err(IronCrewError::Provider(
-                    "Provider returned tool calls when no tools were supplied".into(),
-                ));
-            }
+            crate::llm::tool_grants::validate_tool_batch(&tool_schemas, &response.tool_calls)?;
 
             rounds += 1;
             if rounds > self.max_tool_rounds {
@@ -315,6 +307,7 @@ pub async fn execute_task_standalone(
         None,
         None,
         None,
+        None,
     )
     .await
 }
@@ -334,9 +327,10 @@ pub async fn execute_task_standalone_with_hooks(
     should_stream: bool,
     prompt_cache_key: Option<String>,
     prompt_cache_retention: Option<String>,
-    before_task_hook: Option<&[u8]>,
-    after_task_hook: Option<&[u8]>,
+    before_task_hook: Option<&TaskHook>,
+    after_task_hook: Option<&TaskHook>,
     ask_human: Option<&crate::engine::input_bridge::AskHumanContext>,
+    eventbus: Option<&EventBus>,
 ) -> Result<(String, Option<String>, UsageSnapshot)> {
     let ctx = TaskExecutionContext {
         task,
@@ -354,6 +348,7 @@ pub async fn execute_task_standalone_with_hooks(
         before_task_hook,
         after_task_hook,
         ask_human,
+        eventbus,
     };
     ctx.execute().await
 }

@@ -6,6 +6,12 @@ with 9 built-in tools by default (10 when the opt-in `shell` tool is enabled via
 tools can be contributed by MCP servers configured on the crew (see
 [MCP Tools](#mcp-tools) below).
 
+Each provider response is checked against the tool schemas advertised to the
+current agent, including the current speaker in an agent dialog. A call outside
+that grant fails the task or turn before any tool in the response executes. The
+error excludes call names and arguments. A delegated agent uses its own grant
+even when it shares the caller's registry.
+
 ## Built-in Tools
 
 ### file_read
@@ -74,10 +80,9 @@ and non-regular files are not included in a glob scan.
 
 ### file_write
 
-Write content to a file. Creates parent directories automatically. Only
-whitelisted extensions are allowed by default: `txt`, `md`, `json`, `csv`,
-`yaml`, `yml`, `toml`, `xml`, `html`, `css`, `js`, `ts`, `py`, `rs`, `lua`,
-`sh`.
+Write content to a file and create parent directories after path validation.
+Default extensions are `txt`, `md`, `json`, `csv`, `yaml`, `yml`, `toml`,
+`xml`, `html`, and `css`.
 
 - **Parameters:** `path` (string, required), `content` (string, required)
 
@@ -88,9 +93,12 @@ whitelisted extensions are allowed by default: `txt`, `md`, `json`, `csv`,
 Writes are capped by `IRONCREW_FILE_WRITE_MAX_BYTES` (default 10 MiB, hard
 ceiling 256 MiB), opened
 relative to the project capability directory, and committed by an atomic
-temporary-file rename. Absolute paths, traversal, and symlink targets are
-rejected; intermediate path resolution remains confined to the project
-capability directory.
+temporary-file rename. Both `file_write` and Lua `fs.write` reject absolute
+paths, traversal, symlinks in any path component, and names covered by the
+sensitive-path read policy. They also reject all dot-prefixed path components
+(including `.ironcrew` and `.github`), files without an extension, and the
+source extensions `lua`, `sh`, `bash`, `zsh`, `fish`, `py`, `js`, `ts`,
+and `rs`. These checks apply within the configured write root.
 
 ### web_scrape
 
@@ -296,8 +304,9 @@ Custom tools run in a restricted sandbox (no `os`, `io`, `require`, `loadfile`,
 **Tools can call `http.*`, under the outbound-network policy.** The `http`
 namespace is registered in the tool sandbox, so a custom tool may fetch remote
 data directly. Every request is subject to the same policy as crew-level calls:
-SSRF validation (private, loopback, and link-local targets are rejected unless
-explicitly allowed) and the configured response body-size limit. The policy is
+SSRF validation classifies both IPv4 and IPv6 literals before connecting and
+rejects private, loopback, and link-local targets unless explicitly allowed.
+The configured response body-size limit also applies. The policy is
 captured when the tool is created, so a tool's limits cannot drift mid-run.
 
 Alternatives that are still useful:
@@ -497,7 +506,7 @@ the complete environment table in
 [CLI](cli.md#environment-variables).
 
 **Protocol and MRTR boundary.** IronCrew tracks only the latest published MCP
-specification at release time. For v4.0.4 that revision is `2026-07-28`.
+specification at release time. For v5.0.0 that revision is `2026-07-28`.
 IronCrew uses `server/discover` and never falls back to legacy initialization;
 when a newer specification is published, the next release advances the strict
 pin and removes the superseded revision rather than adding compatibility. It advertises
@@ -583,6 +592,31 @@ warning, so secrets are unreadable unless explicitly opted in. See
 [docs/sandbox.md](sandbox.md).
 
 ### Template Rendering
+
+The built-in `template_render` tool and Lua `template()` share four worker
+slots per process. Requests normally wait in arrival order for up to 2.5 seconds
+for a slot and report `template worker admission timed out` when that wait ends.
+There is no per-run quota. A run can occupy all four slots, and callers already
+waiting take priority over new arrivals. Cancelling a queued call removes it
+from the queue. On a single-thread Tokio runtime, drive the rendering coroutine
+with `call_async` so it can wait asynchronously. A synchronous call on that
+runtime requires an available slot.
+
+Each admitted render runs in a separate IronCrew process with a two-second
+deadline and a 256 MiB worker memory budget. The worker applies its limits before
+reading the request. Linux and macOS cap new mappings above startup
+reservations. Windows caps process memory through a job object.
+Live Rust allocations are also budgeted on all three platforms. Exceeding the
+memory budget returns a `template_render` memory-limit error. IronCrew reaps the
+worker before releasing the slot, including on timeout or caller cancellation.
+Template data is limited to 8 MiB of JSON. The built-in tool accepts 1 MiB of
+template source and 16 MiB of output. The Lua function accepts 256 KiB of
+source and 8 MiB of output.
+
+Rust embedders using templates must configure an absolute path to the
+matching IronCrew executable with
+`ironcrew::tools::template_render::configure_worker_executable`. The
+IronCrew CLI and server configure their own executable automatically.
 
 The `template()` global renders [Tera](https://keats.github.io/tera/) templates directly in Lua — no LLM call needed:
 
@@ -746,9 +780,10 @@ HTTP calls are rejected while declarative `config.lua` is evaluated and are
 not available in custom tool execute functions. All methods return a response
 table. Uses a shared connection pool (singleton `reqwest::Client`).
 
-**Security:** All `http.*` calls enforce SSRF protection — requests to
-private/internal IPs are blocked at DNS resolution, connection, and redirect
-time (override only for trusted workloads with `IRONCREW_ALLOW_PRIVATE_IPS=1`).
+**Security:** All `http.*` calls enforce SSRF protection. IPv4 and IPv6 literals
+are checked before connection, resolved addresses are checked by the DNS
+resolver, and redirect targets are checked again. Override only for trusted
+workloads with `IRONCREW_ALLOW_PRIVATE_IPS=1`.
 Environment proxy variables are ignored. Response bodies use
 `IRONCREW_HTTP_MAX_RESPONSE_BYTES` (default 8 MiB), with the deprecated
 `IRONCREW_MAX_RESPONSE_SIZE` consulted only as a fallback. Headers default to a
