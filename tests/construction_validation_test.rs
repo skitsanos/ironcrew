@@ -272,3 +272,31 @@ fn snapshot_imports_work_and_symlinks_are_rejected() {
     assert_eq!(output.status.code(), Some(1), "{}", text(&output));
     assert!(text(&output).contains("symlink"));
 }
+
+#[test]
+fn legacy_condition_result_interpolation_warns_during_construction() {
+    let dir = fixture(&format!(
+        r#"{CREW}
+        c:add_task({{name='review', description='review'}})
+        local placeholder = "'$" .. "{{results.review.output}}'"
+        c:add_task({{
+            name='gate', description='gate', depends_on={{'review'}},
+            condition=placeholder .. " == 'approved'",
+        }})"#
+    ));
+    let output = validate(dir.path());
+    assert!(output.status.success(), "{}", text(&output));
+    assert!(
+        text(&output).contains("task condition(s) contain result interpolation"),
+        "{}",
+        text(&output),
+    );
+
+    let description_only = fixture(&format!(
+        "{CREW}c:add_task({{name='review',description='review'}})\n\
+         c:add_task({{name='gate',description='${{results.review.output}}',depends_on={{'review'}}}})"
+    ));
+    let output = validate(description_only.path());
+    assert!(output.status.success(), "{}", text(&output));
+    assert!(!text(&output).contains("task condition(s) contain result interpolation"));
+}

@@ -196,8 +196,7 @@ impl Tool for LuaScriptTool {
         let _execution = LuaExecutionGuard::begin(&lua).map_err(IronCrewError::Lua)?;
 
         // Load the tool definition
-        let table: mlua::Table = lua
-            .load(self.source.as_ref())
+        let table: mlua::Table = crate::lua::source::load_text(&lua, self.source.as_ref())
             .eval()
             .map_err(IronCrewError::Lua)?;
 

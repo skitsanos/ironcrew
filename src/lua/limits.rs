@@ -28,6 +28,7 @@ const MAX_MAX_EXECUTION_SECONDS: u64 = 86_400;
 // Frequent enough to stop a hot loop promptly without the high overhead of a
 // per-line or per-instruction hook.
 const HOOK_INTERVAL: u32 = 10_000;
+const MAX_NATIVE_WORK_PER_EXECUTION: usize = 64 * 1024 * 1024;
 
 /// Effective limits installed on a Lua VM.
 #[derive(Clone, Copy, Debug)]
@@ -98,6 +99,7 @@ struct ExecutionState {
     guard_depth: usize,
     started_at: Option<Instant>,
     instructions: u64,
+    native_work: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -115,6 +117,7 @@ impl LuaExecutionController {
         if state.guard_depth == 0 {
             state.started_at = Some(Instant::now());
             state.instructions = 0;
+            state.native_work = 0;
         }
         state.guard_depth = state.guard_depth.saturating_add(1);
     }
@@ -128,6 +131,7 @@ impl LuaExecutionController {
         if state.guard_depth == 0 {
             state.started_at = None;
             state.instructions = 0;
+            state.native_work = 0;
         }
     }
 
@@ -139,16 +143,7 @@ impl LuaExecutionController {
         if state.guard_depth == 0 {
             return Ok(VmState::Continue);
         }
-        if state
-            .started_at
-            .is_some_and(|started| started.elapsed() >= self.limits.max_execution_time)
-        {
-            return Err(mlua::Error::runtime(format!(
-                "Lua execution exceeded wall-clock limit of {} seconds",
-                self.limits.max_execution_time.as_secs()
-            )));
-        }
-
+        self.check_deadline(&state)?;
         state.instructions = state.instructions.saturating_add(u64::from(HOOK_INTERVAL));
         if state.instructions > self.limits.max_instructions {
             return Err(mlua::Error::runtime(format!(
@@ -158,6 +153,45 @@ impl LuaExecutionController {
         }
         Ok(VmState::Continue)
     }
+
+    fn check_deadline(&self, state: &ExecutionState) -> LuaResult<()> {
+        if state
+            .started_at
+            .is_some_and(|started| started.elapsed() >= self.limits.max_execution_time)
+        {
+            return Err(mlua::Error::runtime(format!(
+                "Lua execution exceeded wall-clock limit of {} seconds",
+                self.limits.max_execution_time.as_secs()
+            )));
+        }
+        Ok(())
+    }
+
+    fn charge_native_work(&self, amount: usize) -> LuaResult<()> {
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if state.guard_depth == 0 {
+            return Ok(());
+        }
+        self.check_deadline(&state)?;
+        let work = state.native_work.saturating_add(amount);
+        if work > MAX_NATIVE_WORK_PER_EXECUTION {
+            return Err(mlua::Error::runtime(
+                "Lua native string work limit exceeded",
+            ));
+        }
+        state.native_work = work;
+        Ok(())
+    }
+}
+
+pub(crate) fn charge_native_work(lua: &Lua, amount: usize) -> LuaResult<()> {
+    if let Some(controller) = lua.app_data_ref::<LuaExecutionController>() {
+        controller.charge_native_work(amount)?;
+    }
+    Ok(())
 }
 
 /// Activates instruction and wall-clock limits for one top-level Lua call.
@@ -204,63 +238,4 @@ pub fn install_lua_limits(lua: &Lua, limits: LuaLimits) -> LuaResult<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn test_limits() -> LuaLimits {
-        LuaLimits {
-            max_memory_bytes: 2 * 1024 * 1024,
-            max_instructions: 100_000,
-            max_execution_time: Duration::from_secs(1),
-        }
-    }
-
-    #[test]
-    fn memory_limit_rejects_oversized_allocation() {
-        let lua = Lua::new();
-        install_lua_limits(&lua, test_limits()).unwrap();
-
-        let error = lua
-            .load("return string.rep('x', 4 * 1024 * 1024)")
-            .eval::<mlua::LuaString>()
-            .expect_err("allocation must exceed the Lua heap limit");
-        assert!(
-            matches!(error, mlua::Error::MemoryError(_)),
-            "unexpected error: {error}"
-        );
-    }
-
-    #[test]
-    fn instruction_guard_terminates_non_yielding_loop() {
-        let lua = Lua::new();
-        install_lua_limits(&lua, test_limits()).unwrap();
-        let _guard = LuaExecutionGuard::begin(&lua).unwrap();
-
-        let error = lua
-            .load("while true do end")
-            .exec()
-            .expect_err("infinite loop must be interrupted");
-        assert!(error.to_string().contains("instruction limit"));
-    }
-
-    #[test]
-    fn guard_drop_resets_deadline_for_idle_vm() {
-        let lua = Lua::new();
-        let limits = LuaLimits {
-            max_memory_bytes: 2 * 1024 * 1024,
-            max_instructions: 1_000_000,
-            max_execution_time: Duration::from_millis(10),
-        };
-        install_lua_limits(&lua, limits).unwrap();
-
-        drop(LuaExecutionGuard::begin(&lua).unwrap());
-        std::thread::sleep(Duration::from_millis(20));
-
-        let _guard = LuaExecutionGuard::begin(&lua).unwrap();
-        let result: i64 = lua
-            .load("local x = 0; for i = 1, 20000 do x = x + i end; return x")
-            .eval()
-            .expect("idle time before a new guard must not consume its budget");
-        assert!(result > 0);
-    }
-}
+mod tests;

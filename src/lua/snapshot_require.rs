@@ -38,8 +38,7 @@ pub fn install_snapshot_require(lua: &Lua, context: ConversationSourceContext) -
             })?;
 
         loading.set(name.as_str(), true)?;
-        let outcome = lua
-            .load(source.source())
+        let outcome = super::source::load_text(lua, source.source())
             .set_name(format!("@snapshot/{}", source.relative_path().display()))
             .eval::<Value>();
         loading.set(name.as_str(), Value::Nil)?;

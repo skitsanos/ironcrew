@@ -825,7 +825,7 @@ async fn build_session(
     let entrypoint_result = {
         let _execution = crate::lua::limits::LuaExecutionGuard::begin(&lua)
             .map_err(|e| map_err_to_response(&IronCrewError::Lua(e)))?;
-        lua.load(entrypoint.source())
+        crate::lua::source::load_text(&lua, entrypoint.source())
             .set_name(format!(
                 "@snapshot/{}",
                 entrypoint.relative_path().display()
@@ -867,7 +867,7 @@ async fn build_session(
     let conv_ud: AnyUserData = {
         let _execution = crate::lua::limits::LuaExecutionGuard::begin(&lua)
             .map_err(|e| map_err_to_response(&IronCrewError::Lua(e)))?;
-        lua.load(&snippet)
+        crate::lua::source::load_text(&lua, &snippet)
             .call_async::<AnyUserData>(crew_ud)
             .await
             .map_err(map_lua_err_to_response)?

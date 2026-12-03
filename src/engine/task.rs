@@ -145,6 +145,7 @@ pub fn validate_dependency_graph(tasks: &[Task]) -> Result<()> {
 
     for task in tasks {
         validate_task_runtime_limits(task)?;
+        super::interpolate::validate_task_references(task)?;
     }
 
     let task_names: HashSet<&str> = tasks.iter().map(|t| t.name.as_str()).collect();
@@ -338,28 +339,4 @@ pub fn topological_sort(tasks: &[Task]) -> Vec<&Task> {
 }
 
 #[cfg(test)]
-mod runtime_limit_tests {
-    use super::*;
-
-    fn task(name: &str) -> Task {
-        Task {
-            name: name.to_string(),
-            description: "test".to_string(),
-            ..Task::default()
-        }
-    }
-
-    #[test]
-    fn rejects_non_finite_retry_backoff() {
-        let mut candidate = task("unsafe-backoff");
-        candidate.retry_backoff_secs = Some(f64::NAN);
-        assert!(validate_dependency_graph(&[candidate]).is_err());
-    }
-
-    #[test]
-    fn rejects_zero_timeout() {
-        let mut zero_timeout = task("zero-timeout");
-        zero_timeout.timeout_secs = Some(0);
-        assert!(validate_dependency_graph(&[zero_timeout]).is_err());
-    }
-}
+mod runtime_limit_tests;

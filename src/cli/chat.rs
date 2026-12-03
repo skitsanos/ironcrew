@@ -42,7 +42,7 @@ pub async fn cmd_chat(path: &Path, agent: Option<String>, id: Option<String>) ->
     // constructor will park the userdata in the registry.
     {
         let _execution = LuaExecutionGuard::begin(&lua).map_err(IronCrewError::Lua)?;
-        lua.load(&script)
+        crate::lua::source::load_text(&lua, &script)
             .exec_async()
             .await
             .map_err(IronCrewError::Lua)?;
@@ -84,7 +84,7 @@ pub async fn cmd_chat(path: &Path, agent: Option<String>, id: Option<String>) ->
 
     let conv_ud: AnyUserData = {
         let _execution = LuaExecutionGuard::begin(&lua).map_err(IronCrewError::Lua)?;
-        lua.load(&snippet)
+        crate::lua::source::load_text(&lua, &snippet)
             .call_async::<AnyUserData>(crew_ud)
             .await
             .map_err(IronCrewError::Lua)?

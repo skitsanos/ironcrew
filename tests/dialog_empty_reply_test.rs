@@ -204,6 +204,10 @@ impl LlmProvider for ToolThenBlankProvider {
 
 #[tokio::test]
 async fn blank_final_reply_after_a_tool_round_stops_without_a_turn() {
+    ironcrew::tools::template_render::configure_worker_executable(
+        env!("CARGO_BIN_EXE_ironcrew").into(),
+    )
+    .unwrap();
     let project = tempfile::tempdir().unwrap();
     let calls = Arc::new(AtomicUsize::new(0));
     let (lua, eventbus) = lua_fixture(

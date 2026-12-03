@@ -26,6 +26,7 @@ pub(super) fn create(state: Evaluation) -> mlua::Result<Lua> {
         mlua::LuaOptions::default(),
     )?;
     lua.set_memory_limit(32 * 1024 * 1024)?;
+    crate::lua::source::restrict_standard_library(&lua)?;
     let clock = state.1.clone();
     lua.set_app_data(state);
     lua.set_global_hook(

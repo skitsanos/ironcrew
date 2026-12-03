@@ -18,16 +18,14 @@ pub(super) fn register<M: UserDataMethods<LuaCrew>>(methods: &mut M) {
         // rejected agent leaves the existing crew unchanged.
         crew.add_agent(agent).map_err(mlua::Error::external)?;
 
-        // Extract before_task hook if present and store as bytecode
+        use crate::engine::executor::TaskHook;
         if let Ok(func) = table.get::<mlua::Function>("before_task") {
-            let bytecode = func.dump(false);
-            crew.before_task_hooks.insert(agent_name.clone(), bytecode);
+            crew.before_task_hooks
+                .insert(agent_name.clone(), TaskHook::from_function(func));
         }
-
-        // Extract after_task hook if present and store as bytecode
         if let Ok(func) = table.get::<mlua::Function>("after_task") {
-            let bytecode = func.dump(false);
-            crew.after_task_hooks.insert(agent_name.clone(), bytecode);
+            crew.after_task_hooks
+                .insert(agent_name, TaskHook::from_function(func));
         }
 
         Ok(())

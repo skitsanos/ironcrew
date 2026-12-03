@@ -58,7 +58,7 @@ pub use crate::engine::collaborative::execute_collaborative_task;
 pub use crate::engine::condition::evaluate_condition;
 #[allow(unused_imports)]
 pub use crate::engine::executor::{
-    TaskExecutionContext, execute_task_standalone, execute_task_standalone_with_hooks,
+    TaskExecutionContext, TaskHook, execute_task_standalone, execute_task_standalone_with_hooks,
 };
 #[allow(unused_imports)]
 pub use crate::engine::foreach::execute_foreach_task;
@@ -96,10 +96,10 @@ pub struct Crew {
     /// executing (`require_approval` in Crew.new / config.lua). Unioned
     /// with `IRONCREW_REQUIRE_APPROVAL` at agent-tool finalization.
     pub require_approval: Vec<String>,
-    /// Lua bytecode for before_task hooks, keyed by agent name.
-    pub before_task_hooks: HashMap<String, Vec<u8>>,
-    /// Lua bytecode for after_task hooks, keyed by agent name.
-    pub after_task_hooks: HashMap<String, Vec<u8>>,
+    /// Compiled Lua callbacks for before_task hooks, keyed by agent name.
+    pub before_task_hooks: HashMap<String, TaskHook>,
+    /// Compiled Lua callbacks for after_task hooks, keyed by agent name.
+    pub after_task_hooks: HashMap<String, TaskHook>,
 }
 
 impl Crew {

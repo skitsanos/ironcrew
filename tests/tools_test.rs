@@ -2,7 +2,7 @@ use ironcrew::tools::Tool;
 use ironcrew::tools::ToolCallContext;
 use ironcrew::tools::file_read_glob::FileReadGlobTool;
 use ironcrew::tools::hash::HashTool;
-use ironcrew::tools::template_render::TemplateRenderTool;
+use ironcrew::tools::template_render::{TemplateRenderTool, configure_worker_executable};
 use ironcrew::tools::validate_schema::ValidateSchemaTool;
 use serde_json::json;
 
@@ -31,9 +31,14 @@ async fn test_hash_md5() {
     assert_eq!(result, "5d41402abc4b2a76b9719d911017c592");
 }
 
+fn template_tool() -> TemplateRenderTool {
+    configure_worker_executable(env!("CARGO_BIN_EXE_ironcrew").into()).unwrap();
+    TemplateRenderTool::new()
+}
+
 #[tokio::test]
 async fn test_template_render_basic() {
-    let tool = TemplateRenderTool::new();
+    let tool = template_tool();
     let ctx = ToolCallContext::default();
     let result = tool
         .execute(
@@ -50,7 +55,7 @@ async fn test_template_render_basic() {
 
 #[tokio::test]
 async fn test_template_render_with_loop() {
-    let tool = TemplateRenderTool::new();
+    let tool = template_tool();
     let ctx = ToolCallContext::default();
     let result = tool
         .execute(
@@ -67,7 +72,7 @@ async fn test_template_render_with_loop() {
 
 #[tokio::test]
 async fn test_template_render_with_conditional() {
-    let tool = TemplateRenderTool::new();
+    let tool = template_tool();
     let ctx = ToolCallContext::default();
     let result = tool
         .execute(
@@ -89,7 +94,7 @@ async fn test_template_render_with_conditional() {
 /// `truncate`, so this pins down that an explicit-length call still renders.
 #[tokio::test]
 async fn test_template_render_loop_with_truncate_filter() {
-    let tool = TemplateRenderTool::new();
+    let tool = template_tool();
     let ctx = ToolCallContext::default();
     let result = tool
         .execute(

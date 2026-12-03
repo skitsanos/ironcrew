@@ -2,6 +2,9 @@ use futures::StreamExt;
 use std::collections::HashMap;
 use std::io::Write;
 
+mod line_buffer;
+pub use line_buffer::BoundedLineBuffer;
+
 pub const DEFAULT_HTTP_TOOL_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
 pub const DEFAULT_HTTP_HEADER_BYTES: usize = 64 * 1024;
 pub const DEFAULT_HTTP_TOOL_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
@@ -25,6 +28,8 @@ pub enum BoundedBodyError {
     },
     #[error("{context} exceeded the {limit}-byte limit while streaming")]
     LimitExceeded { context: &'static str, limit: usize },
+    #[error("{context} exceeded the {limit}-byte SSE line limit")]
+    LineLimitExceeded { context: &'static str, limit: usize },
     #[error("failed to read {context}: {source}")]
     Transport {
         context: &'static str,
@@ -186,67 +191,6 @@ pub fn to_json_pretty_limited<T: serde::Serialize>(
     Ok(String::from_utf8(writer.bytes).expect("serde_json emitted valid UTF-8"))
 }
 
-/// Byte-buffered line decoder for SSE streams. Buffering bytes until a newline
-/// avoids corrupting a UTF-8 code point split across network chunks.
-pub struct BoundedLineBuffer {
-    buffer: Vec<u8>,
-    total: usize,
-    limit: usize,
-    context: &'static str,
-}
-
-impl BoundedLineBuffer {
-    pub fn new(limit: usize, context: &'static str) -> Self {
-        Self {
-            buffer: Vec::new(),
-            total: 0,
-            limit: limit.min(ABSOLUTE_BODY_LIMIT),
-            context,
-        }
-    }
-
-    pub fn push(&mut self, chunk: &[u8]) -> Result<Vec<String>, BoundedBodyError> {
-        let next = self
-            .total
-            .checked_add(chunk.len())
-            .ok_or(BoundedBodyError::LimitExceeded {
-                context: self.context,
-                limit: self.limit,
-            })?;
-        if next > self.limit {
-            return Err(BoundedBodyError::LimitExceeded {
-                context: self.context,
-                limit: self.limit,
-            });
-        }
-        self.total = next;
-        self.buffer.extend_from_slice(chunk);
-
-        let mut lines = Vec::new();
-        let mut line_start = 0;
-        for (index, byte) in self.buffer.iter().enumerate() {
-            if *byte != b'\n' {
-                continue;
-            }
-            let mut line_end = index;
-            if line_end > line_start && self.buffer[line_end - 1] == b'\r' {
-                line_end -= 1;
-            }
-            let line = std::str::from_utf8(&self.buffer[line_start..line_end]).map_err(|_| {
-                BoundedBodyError::InvalidUtf8 {
-                    context: self.context,
-                }
-            })?;
-            lines.push(line.to_owned());
-            line_start = index + 1;
-        }
-        if line_start > 0 {
-            self.buffer.drain(..line_start);
-        }
-        Ok(lines)
-    }
-}
-
 /// Return a prefix no longer than `max_bytes` without splitting a UTF-8 scalar.
 pub fn utf8_prefix(value: &str, max_bytes: usize) -> &str {
     if value.len() <= max_bytes {
@@ -302,14 +246,6 @@ mod tests {
             .await
             .expect_err("oversized chunked body must fail");
         assert!(matches!(error, BoundedBodyError::LimitExceeded { .. }));
-    }
-
-    #[test]
-    fn line_buffer_preserves_utf8_split_across_chunks() {
-        let mut buffer = BoundedLineBuffer::new(32, "test stream");
-        assert!(buffer.push(&[b'd', 0xe2]).unwrap().is_empty());
-        let lines = buffer.push(&[0x82, 0xac, b'\n']).unwrap();
-        assert_eq!(lines, vec!["d€"]);
     }
 
     #[test]

@@ -29,7 +29,8 @@ pub(crate) fn create_eval_lua(limits: crate::lua::limits::LuaLimits) -> LuaResul
     )?;
     install_lua_limits(&lua, limits)?;
 
-    // Same os trimming and global removal as the crew VM.
+    crate::lua::source::restrict_standard_library(&lua)?;
+    // Same os trimming as the crew VM.
     lua.load(
         r#"
         local _os = os
@@ -39,8 +40,6 @@ pub(crate) fn create_eval_lua(limits: crate::lua::limits::LuaLimits) -> LuaResul
             date = _os.date,
             difftime = _os.difftime,
         }
-        loadfile = nil
-        dofile = nil
         "#,
     )
     .exec()?;

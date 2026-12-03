@@ -1190,8 +1190,12 @@ mcp_servers = {
 }
 ```
 
-HTTP URLs are validated against the SSRF filter (private IPs blocked by default).
-Localhost is blocked unless `IRONCREW_MCP_ALLOW_LOCALHOST=1` is set.
+HTTP URLs are validated before connection, including IPv4 and bracketed IPv6
+literals. Private IPs are blocked by default. `IRONCREW_MCP_ALLOW_LOCALHOST=1`
+allows loopback. `IRONCREW_MCP_ALLOWED_HTTP_HOSTS` matches exact canonical
+hostnames. Write an IPv6 entry in compressed form with brackets, such as
+`[::1]`, and omit the scheme, port, and path. Listing a host does not override
+the address policy.
 Configure the Streamable HTTP POST endpoint (normally `/mcp`), not a legacy
 SSE endpoint. IronCrew uses the sessionless `2026-07-28` lifecycle: every
 request carries its protocol version, client identity, and capabilities, and

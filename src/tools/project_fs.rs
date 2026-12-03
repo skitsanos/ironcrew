@@ -8,12 +8,14 @@ use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 
 use cap_std::ambient_authority;
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 use cap_std::fs::OpenOptionsExt;
 use cap_std::fs::{Dir, File, OpenOptions};
 
-const FORBIDDEN_SOURCE_EXTENSIONS: &[&str] =
-    &["lua", "sh", "bash", "zsh", "fish", "py", "js", "ts", "rs"];
+mod path_policy;
+pub(crate) use path_policy::{
+    validate_agent_read_path, validate_agent_write_path, validate_relative,
+};
 
 pub(crate) fn bounded_env_usize(name: &str, default: usize, hard_max: usize) -> usize {
     std::env::var(name)
@@ -22,94 +24,6 @@ pub(crate) fn bounded_env_usize(name: &str, default: usize, hard_max: usize) -> 
         .filter(|value| *value > 0)
         .map(|value| value.min(hard_max))
         .unwrap_or(default.min(hard_max))
-}
-
-pub(crate) fn validate_relative(path: &Path) -> std::io::Result<()> {
-    if path.as_os_str().is_empty()
-        || path.is_absolute()
-        || path.components().any(|component| {
-            matches!(
-                component,
-                Component::ParentDir
-                    | Component::RootDir
-                    | Component::Prefix(_)
-                    | Component::CurDir
-            )
-        })
-    {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            "path must be a non-empty project-relative path without traversal",
-        ));
-    }
-    Ok(())
-}
-
-/// Deny common credential, state, and VCS paths from every agent-facing read
-/// primitive. This is a hard floor: prompt-injected agents must not bypass the
-/// env allowlist by reading the flow's `.env` or persisted run state directly.
-pub(crate) fn validate_agent_read_path(path: &Path) -> std::io::Result<()> {
-    validate_relative(path)?;
-    for component in path.components() {
-        let Component::Normal(component) = component else {
-            continue;
-        };
-        let name = component.to_string_lossy().to_ascii_lowercase();
-        let sensitive_name = name == ".env"
-            || name.starts_with(".env.")
-            || matches!(
-                name.as_str(),
-                ".ironcrew"
-                    | ".git"
-                    | ".ssh"
-                    | ".aws"
-                    | ".azure"
-                    | ".kube"
-                    | ".docker"
-                    | ".npmrc"
-                    | ".pypirc"
-                    | ".netrc"
-                    | "credentials"
-                    | "credentials.json"
-                    | "secrets"
-                    | "secrets.json"
-                    | "id_rsa"
-                    | "id_ed25519"
-            )
-            || name.starts_with("credentials.")
-            || name.starts_with("secrets.")
-            || ["pem", "key", "p12", "pfx", "jks", "kdbx"]
-                .iter()
-                .any(|extension| name.ends_with(&format!(".{extension}")));
-        if sensitive_name {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::PermissionDenied,
-                "agent access to sensitive credential/state paths is denied",
-            ));
-        }
-    }
-    Ok(())
-}
-
-/// Reject flow source, executable, extensionless, and hidden control paths for
-/// every agent-facing write primitive. Individual tools may apply a narrower
-/// data-extension allowlist after this shared hard floor.
-pub(crate) fn validate_agent_write_path(path: &Path) -> std::io::Result<()> {
-    validate_relative(path)?;
-    let extension = path.extension().and_then(|extension| extension.to_str());
-    let Some(extension) = extension else {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            "extensionless and hidden control files are not writable",
-        ));
-    };
-    if FORBIDDEN_SOURCE_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str()) {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            format!("executable/source extension '.{extension}' is not writable"),
-        ));
-    }
-    Ok(())
 }
 
 pub(crate) fn open_root(base_dir: Option<&Path>) -> std::io::Result<Dir> {
@@ -284,18 +198,64 @@ fn sync_directory(directory: &Dir) -> std::io::Result<()> {
     directory.try_clone()?.into_std_file().sync_all()
 }
 
+// Open exactly one directory component, refusing a symlink even when its
+// destination stays within the root. Otherwise an alias could hide a protected
+// path name from the write policy.
+fn open_write_directory(directory: &Dir, name: &std::ffi::OsStr) -> std::io::Result<Dir> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    options.custom_flags(nix::libc::O_NOFOLLOW | nix::libc::O_DIRECTORY | nix::libc::O_NONBLOCK);
+    #[cfg(windows)]
+    {
+        use cap_std::fs::MetadataExt;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        const FILE_SHARE_READ_WRITE: u32 = 0x0003;
+        options
+            ._cap_fs_ext_maybe_dir(true)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .share_mode(FILE_SHARE_READ_WRITE);
+        let opened = directory.open_with(name, &options)?;
+        let metadata = opened.metadata()?;
+        if metadata.is_dir() && metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
+            return Ok(Dir::from_std_file(opened.into_std()));
+        }
+        Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "write parents must be regular directories",
+        ))
+    }
+    #[cfg(unix)]
+    {
+        let opened = directory.open_with(name, &options)?;
+        Ok(Dir::from_std_file(opened.into_std()))
+    }
+}
+
 pub(crate) fn atomic_write(root: &Dir, path: &Path, content: &[u8]) -> std::io::Result<()> {
-    validate_relative(path)?;
-    let parent_path = path.parent().unwrap_or_else(|| Path::new(""));
-    root.create_dir_all(parent_path)?;
-    let parent = if parent_path.as_os_str().is_empty() {
-        root.try_clone()?
-    } else {
-        root.open_dir(parent_path)?
-    };
-    let file_name = path.file_name().ok_or_else(|| {
-        std::io::Error::new(std::io::ErrorKind::InvalidInput, "path has no file name")
-    })?;
+    validate_agent_write_path(path)?;
+    let mut parent = root.try_clone()?;
+    for component in path.parent().unwrap_or_else(|| Path::new("")).components() {
+        let Component::Normal(name) = component else {
+            unreachable!("write path was validated as project-relative");
+        };
+        parent = match open_write_directory(&parent, name) {
+            Ok(directory) => directory,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                match parent.create_dir(name) {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                    Err(error) => return Err(error),
+                }
+                open_write_directory(&parent, name)?
+            }
+            Err(error) => return Err(error),
+        };
+    }
+    let file_name = path
+        .file_name()
+        .expect("validated write path has a filename");
 
     match parent.symlink_metadata(file_name) {
         Ok(metadata) if metadata.file_type().is_symlink() => {

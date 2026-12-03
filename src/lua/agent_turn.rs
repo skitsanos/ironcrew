@@ -57,9 +57,8 @@ pub(crate) fn tool_timeout_secs() -> u64 {
 /// * `max_history` trims the oldest complete user-turn groups after every
 ///   append. `None` selects the safe default; zero and values above the hard
 ///   ceiling are rejected.
-/// * `ctx.tool_registry` supplies the tool schemas and dispatches each
-///   tool call. `None` → no tools are advertised and tool dispatches
-///   error with a "no tool registry available" message.
+/// * `ctx.tool_registry` supplies the schemas and dispatches granted tools.
+///   An unadvertised tool call fails the turn before dispatch.
 /// * `ctx.eventbus` is used to emit `ToolCall` / `ToolResult` /
 ///   `TaskThinking` events. `None` suppresses telemetry silently.
 /// * `ctx.caller_scope` supplies the `task` field on events. When
@@ -173,6 +172,7 @@ pub async fn run_single_agent_turn(
             return Ok((content, reasoning));
         }
 
+        crate::llm::tool_grants::validate_tool_batch(&tool_schemas, &response.tool_calls)?;
         rounds += 1;
         if rounds > max_tool_rounds {
             return Err(IronCrewError::Validation(format!(

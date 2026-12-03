@@ -77,6 +77,23 @@ the next message.
 Invalid or out-of-range values fail VM construction rather than silently
 removing a guard.
 
+The allocator cap, source-size cap, and native string work limits are hard
+bounds. Lua instructions and elapsed time are checked at VM hook checkpoints.
+A native function already executing cannot be preempted by that hook.
+
+`string.find`, `match`, `gmatch`, and `gsub` accept up to 1 MiB of input and
+4 KiB of pattern text. Calls must fit a 16 Mi-unit work bound. Ordinary byte
+patterns in `find` and `match` can use a bounded byte-regex search when the
+native estimate is too high. `gmatch` and `gsub` can use a tighter native
+estimate for fixed prefixes with terminal repeats. Balance patterns, frontier
+patterns, backreferences, and position captures still use the native estimate.
+`gsub`, `rep`, and
+`format` apply an 8 MiB result budget. `format` accepts scalar values and up
+to 64 KiB of format text. A runtime Lua execution also has a cumulative
+64 Mi-unit budget for these string operations. Condition and task hook
+evaluation share four blocking slots. Each slot stays occupied until
+evaluation returns, including when the waiting task is cancelled.
+
 Lua/JSON conversion is also bounded: depth 64 (ceiling 256), 100000 visited
 nodes (ceiling 1000000), 8 MiB of aggregate strings, and 16 MiB of serialized
 output (both byte ceilings 256 MiB). The corresponding variables are
@@ -89,8 +106,9 @@ Custom-tool `fs.read` and `fs.write` calls default to 1 MiB per operation and
 can be tuned with `IRONCREW_LUA_FS_MAX_READ_BYTES` and
 `IRONCREW_LUA_FS_MAX_WRITE_BYTES` within 1 byte–16 MiB. Both use
 descriptor-relative project access: absolute paths and traversal are rejected,
-symlink resolution cannot escape the capability root, non-regular read targets
-and final write symlinks are refused, and writes use atomic replacement.
+symlink components and non-regular read targets are refused, and writes
+use atomic replacement. Both agent write entry points reject sensitive
+paths and every dot-prefixed path component.
 
 Agent/task/tool definitions also have fixed parser ceilings: names 128 bytes,
 provider names 64 bytes, free-text fields 256 KiB, string lists 256 items of
@@ -105,6 +123,12 @@ dropped or coerced.
 - **No `dofile`, `loadfile`, `io.*`, `os.execute`** — Lua's built-in I/O is
   removed. File access goes through built-in tools (`file_read`, `file_write`)
   that enforce the project directory boundary and per-file size caps.
+- **Lua source only** — sandbox `load` accepts text from a string or a reader
+  function. Binary chunks are refused regardless of mode, and `string.dump`
+  is unavailable. IronCrew compiles flow, module, tool, and condition source
+  in text mode. Task hook callbacks are copied between VMs using an internal
+  representation from IronCrew's compiler. Construction validation disables
+  dynamic loading entirely.
 - **Scoped `require`** — flows and sub-flows can `require("name")` shared Lua
   modules, but resolution is restricted to the flow's own `_lib/` directory
   (`_lib/name.lua`). Absolute paths, `..` traversal, and path separators in the

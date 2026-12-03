@@ -12,7 +12,9 @@ use std::collections::HashMap;
 
 use regex::Regex;
 
-use crate::utils::network::{OutboundNetworkPolicy, validate_url_with_policy};
+mod http_policy;
+pub(super) use http_policy::http_network_policy;
+pub use http_policy::validate_mcp_http_url;
 
 const MAX_MCP_SERVERS: usize = 16;
 const MAX_COMMAND_BYTES: usize = 1024;
@@ -281,61 +283,6 @@ pub fn validate_command_allowlist(command: &str) -> Result<(), String> {
             "MCP stdio command '{}' is not in the allowed commands list. \
              Set IRONCREW_MCP_ALLOWED_COMMANDS to permit it.",
             command
-        ))
-    }
-}
-
-/// Validate an HTTP MCP URL.
-///
-/// Blocks private/loopback IPs via the SSRF filter unless
-/// `IRONCREW_MCP_ALLOW_LOCALHOST=1` is set.
-pub fn validate_mcp_http_url(url: &str) -> Result<(), String> {
-    let allow_localhost = std::env::var("IRONCREW_MCP_ALLOW_LOCALHOST")
-        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-        .unwrap_or(false);
-
-    let policy = if allow_localhost {
-        OutboundNetworkPolicy::AllowLoopback
-    } else {
-        OutboundNetworkPolicy::PublicOnly
-    };
-    validate_url_with_policy(url, policy).map_err(|e| {
-        format!(
-            "MCP HTTP URL '{}' failed SSRF validation: {}. \
-             Set IRONCREW_MCP_ALLOW_LOCALHOST=1 to allow loopback only.",
-            url, e
-        )
-    })?;
-
-    let allowlist = match std::env::var("IRONCREW_MCP_ALLOWED_HTTP_HOSTS") {
-        Ok(value) if !value.trim().is_empty() => value,
-        Ok(_) => {
-            return Err(
-                "IRONCREW_MCP_ALLOWED_HTTP_HOSTS is present but empty; refusing all HTTP MCP servers"
-                    .into(),
-            );
-        }
-        Err(std::env::VarError::NotPresent) => return Ok(()),
-        Err(std::env::VarError::NotUnicode(_)) => {
-            return Err("IRONCREW_MCP_ALLOWED_HTTP_HOSTS must contain valid UTF-8".into());
-        }
-    };
-    if allowlist.trim() == "__disabled__" {
-        return Err("HTTP MCP servers are disabled by IRONCREW_MCP_ALLOWED_HTTP_HOSTS".into());
-    }
-    let parsed = url::Url::parse(url).map_err(|error| format!("Invalid MCP HTTP URL: {error}"))?;
-    let host = parsed
-        .host_str()
-        .ok_or_else(|| "MCP HTTP URL must have a host".to_string())?;
-    if allowlist
-        .split(',')
-        .map(str::trim)
-        .any(|allowed| !allowed.is_empty() && allowed.eq_ignore_ascii_case(host))
-    {
-        Ok(())
-    } else {
-        Err(format!(
-            "MCP HTTP host '{host}' is not in IRONCREW_MCP_ALLOWED_HTTP_HOSTS"
         ))
     }
 }

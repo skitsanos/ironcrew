@@ -1,6 +1,26 @@
+use std::sync::Arc;
+
 use crate::lua::limits::{LuaExecutionGuard, LuaLimits};
 use crate::lua::sandbox::{create_eval_lua, fresh_eval_environment};
 use crate::metrics::{HookFailureStage, HookKind};
+
+/// A Lua callback compiled inside IronCrew. Raw binary chunks cannot become hooks.
+#[derive(Clone)]
+pub struct TaskHook(Arc<[u8]>);
+
+impl TaskHook {
+    /// Compile a Lua hook body supplied by a Rust caller.
+    #[allow(dead_code)] // Library callers construct hooks without a crew VM.
+    pub fn from_source(source: &str) -> mlua::Result<Self> {
+        let lua = create_eval_lua(LuaLimits::from_env()?)?;
+        let function = crate::lua::source::load_text(&lua, source).into_function()?;
+        Ok(Self::from_function(function))
+    }
+
+    pub(crate) fn from_function(function: mlua::Function) -> Self {
+        Self(function.dump(false).into())
+    }
+}
 
 fn record_failure(kind: HookKind, stage: HookFailureStage) {
     crate::metrics::record_hook_failure(kind, stage);
@@ -33,7 +53,7 @@ fn with_hook_lua<T>(kind: HookKind, fallback: T, operation: impl FnOnce(&mlua::L
 /// leave globals behind for the next hook on the same worker thread.
 fn load_hook(
     lua: &mlua::Lua,
-    bytecode: &[u8],
+    hook: &TaskHook,
     kind: HookKind,
     task_name: &str,
 ) -> Option<mlua::Function> {
@@ -46,7 +66,8 @@ fn load_hook(
         }
     };
     match lua
-        .load(bytecode)
+        .load(hook.0.as_ref())
+        .set_mode(mlua::chunk::ChunkMode::Binary)
         .set_environment(environment)
         .into_function()
     {
@@ -59,12 +80,35 @@ fn load_hook(
     }
 }
 
-/// Run a before_task hook using the thread-local Lua VM.
+pub(super) async fn run_before_hook(
+    hook: &TaskHook,
+    task_name: &str,
+    description: String,
+) -> crate::utils::error::Result<String> {
+    let hook = hook.clone();
+    let task_name = task_name.to_owned();
+    crate::lua::eval_worker::run(move || evaluate_before_hook(&hook, &task_name, &description))
+        .await
+}
+
+pub(super) async fn run_after_hook(
+    hook: &TaskHook,
+    task_name: &str,
+    output: String,
+    success: bool,
+) -> crate::utils::error::Result<String> {
+    let hook = hook.clone();
+    let task_name = task_name.to_owned();
+    crate::lua::eval_worker::run(move || evaluate_after_hook(&hook, &task_name, &output, success))
+        .await
+}
+
+/// Run a before_task hook in a fresh sandbox.
 /// Returns the (possibly modified) task description.
-pub(super) fn run_before_hook(bytecode: &[u8], task_name: &str, task_description: &str) -> String {
+fn evaluate_before_hook(hook: &TaskHook, task_name: &str, task_description: &str) -> String {
     let kind = HookKind::BeforeTask;
     with_hook_lua(kind, task_description.to_string(), |lua| {
-        let Some(func) = load_hook(lua, bytecode, kind, task_name) else {
+        let Some(func) = load_hook(lua, hook, kind, task_name) else {
             return task_description.to_string();
         };
 
@@ -96,17 +140,12 @@ pub(super) fn run_before_hook(bytecode: &[u8], task_name: &str, task_description
     })
 }
 
-/// Run an after_task hook using the thread-local Lua VM.
+/// Run an after_task hook in a fresh sandbox.
 /// Returns the (possibly modified) output.
-pub(super) fn run_after_hook(
-    bytecode: &[u8],
-    task_name: &str,
-    output: &str,
-    success: bool,
-) -> String {
+fn evaluate_after_hook(hook: &TaskHook, task_name: &str, output: &str, success: bool) -> String {
     let kind = HookKind::AfterTask;
     with_hook_lua(kind, output.to_string(), |lua| {
-        let Some(func) = load_hook(lua, bytecode, kind, task_name) else {
+        let Some(func) = load_hook(lua, hook, kind, task_name) else {
             return output.to_string();
         };
 
@@ -142,18 +181,8 @@ pub(super) fn run_after_hook(
 mod tests {
     use super::*;
 
-    /// Compile hook source the way `add_agent` does: as a function dumped to
-    /// bytecode from a separate VM.
-    fn hook_bytecode(source: &str) -> Vec<u8> {
-        let lua = mlua::Lua::new();
-        lua.load(source)
-            .into_function()
-            .expect("hook source compiles")
-            .dump(false)
-    }
-
     fn run_before(source: &str) -> String {
-        run_before_hook(&hook_bytecode(source), "task", "original")
+        evaluate_before_hook(&TaskHook::from_source(source).unwrap(), "task", "original")
     }
 
     #[test]
@@ -206,15 +235,18 @@ mod tests {
 
     #[test]
     fn after_hook_is_sandboxed_too() {
-        let bytecode = hook_bytecode("return io and 'reached' or 'blocked'");
-        assert_eq!(run_after_hook(&bytecode, "task", "output", true), "blocked");
+        let hook = TaskHook::from_source("return io and 'reached' or 'blocked'").unwrap();
+        assert_eq!(
+            evaluate_after_hook(&hook, "task", "output", true),
+            "blocked"
+        );
     }
 
     #[test]
     fn failed_hook_load_returns_input_unchanged() {
         let before = hook_failure_count(HookKind::BeforeTask, HookFailureStage::Load);
         assert_eq!(
-            run_before_hook(b"not valid bytecode", "task", "original"),
+            evaluate_before_hook(&TaskHook(Arc::from(&b"invalid"[..])), "task", "original"),
             "original"
         );
         let after = hook_failure_count(HookKind::BeforeTask, HookFailureStage::Load);

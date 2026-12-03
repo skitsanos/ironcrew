@@ -172,7 +172,7 @@ Production deployments should set these at minimum:
 | `IRONCREW_ALLOW_SHELL` | **unset** | Leaving shell disabled prevents agents from running arbitrary commands. Only enable in sandboxed workloads. |
 | `IRONCREW_ALLOW_PRIVATE_IPS` | **unset** | Keep SSRF protection on. Protected HTTP clients check DNS answers, actual connection addresses, and redirects, and ignore environment proxies. |
 | `IRONCREW_MCP_ALLOWED_COMMANDS` | comma-separated allowlist | If using MCP stdio, whitelist only exact commands you trust (e.g. `uvx,npx`). Unset = development allow-all; present-but-empty refuses all. |
-| `IRONCREW_MCP_ALLOWED_HTTP_HOSTS` | `__disabled__` or exact hosts | Exact hosts allowed for bounded HTTP MCP messages. Keep disabled unless every host is operator-trusted; bounds do not make remote side effects safe. |
+| `IRONCREW_MCP_ALLOWED_HTTP_HOSTS` | `__disabled__` or exact hosts | Exact canonical hosts allowed for HTTP MCP, with brackets around IPv6 and no port. Keep disabled unless every host is operator-trusted; bounds do not make remote side effects safe. |
 | `IRONCREW_MCP_ALLOW_LOCALHOST` | **unset** | Only enable if MCP servers run as sidecars. |
 | `IRONCREW_MCP_DISCOVERY_TIMEOUT_SECS` | `10` | Deadline for strict MCP `2026-07-28` `server/discover`; legacy initialize/SSE endpoints are not supported. |
 | `IRONCREW_MCP_MAX_MRTR_ROUNDS` | `10` or lower | Total wire-attempt cap for state-only MRTR tool calls; hard ceiling `32`. |
@@ -265,7 +265,7 @@ per-flow read grants.
 | `IRONCREW_HTTP_MAX_OUTPUT_BYTES` | `16777216` (16 MiB) | Final serialized `http_request` result cap. |
 | `IRONCREW_PROVIDER_MAX_REQUEST_BYTES` | `33554432` (32 MiB) | Serialized provider JSON request cap, enforced before network send (hard ceiling 256 MiB). |
 | `IRONCREW_PROVIDER_MAX_RESPONSE_BYTES` | `16777216` (16 MiB) | Non-streaming model response cap. |
-| `IRONCREW_PROVIDER_MAX_STREAM_BYTES` | `33554432` (32 MiB) | Raw model SSE stream cap. |
+| `IRONCREW_PROVIDER_MAX_STREAM_BYTES` | `33554432` (32 MiB) | Raw model SSE stream cap. Each line also has a fixed 4 MiB limit, excluding the line feed. |
 | `IRONCREW_PROVIDER_MAX_OUTPUT_BYTES` | `16777216` (16 MiB) | Accumulated model output/reasoning cap. |
 | `IRONCREW_PROVIDER_CONNECT_TIMEOUT_SECS` | `10` | Provider TCP/TLS connection deadline (range 1–120 seconds). |
 | `IRONCREW_PROVIDER_REQUEST_TIMEOUT_SECS` | `900` | Total provider request deadline, including streaming (range 1–86400 seconds). |
@@ -413,6 +413,13 @@ the container allocation. It also does not create a cluster-wide provider
 limit. See
 [multi-replica capacity arithmetic](http-scaling.md#multi-replica-capacity-arithmetic)
 for the formulas, shared-quota exceptions, and provider caveat.
+
+Template rendering adds up to four helper processes per IronCrew replica, each
+with a 256 MiB memory budget. For workloads using templates, account for up to
+`4 × 256 MiB` (1 GiB) of worker budget per pod and `replicas × 4 × 256 MiB`
+across replicas, plus server memory, request and response buffers, and process
+overhead. The four slots are shared across runs. Callers may queue for up to
+2.5 seconds before the two-second render deadline starts.
 
 **Large pod (4 GB / 4 CPU, after load testing):**
 ```bash

@@ -89,8 +89,7 @@ pub fn install_require(lua: &Lua, roots: Vec<PathBuf>) -> LuaResult<()> {
         let source = crate::lua::source::read_lua_source(&path).map_err(mlua::Error::external)?;
 
         loading.set(name.as_str(), true)?;
-        let outcome = lua
-            .load(&source)
+        let outcome = super::source::load_text(lua, &source)
             .set_name(format!("@{}", path.display()))
             .eval::<Value>();
         loading.set(name.as_str(), Value::Nil)?; // clear regardless of outcome

@@ -101,7 +101,8 @@ With `--evaluate`, IronCrew uses the real constructors and model capability
 policy to evaluate `config.lua`, agent/tool declarations, snapshot-backed
 `_lib` imports, and the selected entrypoint. It checks constructed task graphs,
 unknown references, cycles, task model overrides, and evaluated conversation
-and dialog options. Credentials are not required or validated; `.env` is not
+and dialog options. It warns on result placeholders inside constructed task
+conditions. Credentials are not required or validated; `.env` is not
 loaded. Provider credentials used internally are inert validation placeholders.
 Default model/effort rules remain `gpt-6-luna` with `low`, or `none` for Luna
 Chat Completions function tools.
@@ -207,9 +208,9 @@ explicitly and either `IRONCREW_API_TOKEN` or `IRONCREW_API_TOKENS` is
 configured, or the unsafe `IRONCREW_ALLOW_UNAUTHENTICATED=true` override is
 deliberately enabled. Local
 `127.0.0.1`/`localhost` development keeps the implicit JSON/no-auth defaults.
-
 Public binds also require an absolute writable `IRONCREW_FILE_WRITE_ROOT`
 outside the flow tree and explicit MCP command and HTTP host policies.
+
 **Endpoints:**
 
 | Method | Path                             | Description |
@@ -694,7 +695,7 @@ provider response and are not billing data.
 | `IRONCREW_PROVIDER_MAX_REQUEST_BYTES` | Maximum serialized provider JSON request body, enforced before network send (default: `33554432` = 32 MiB; hard maximum: `268435456` = 256 MiB) |
 | `IRONCREW_PROVIDER_MAX_RESPONSE_BYTES` | Maximum non-streaming provider response body (default: `16777216` = 16 MiB) |
 | `IRONCREW_PROVIDER_MAX_ERROR_BYTES` | Maximum provider/remote-image error body retained (default: `262144` = 256 KiB) |
-| `IRONCREW_PROVIDER_MAX_STREAM_BYTES` | Maximum raw provider SSE bytes consumed for one streaming response (default: `33554432` = 32 MiB) |
+| `IRONCREW_PROVIDER_MAX_STREAM_BYTES` | Maximum raw provider SSE bytes consumed for one streaming response (default: `33554432` = 32 MiB). Each line also has a fixed 4 MiB limit, excluding the line feed. |
 | `IRONCREW_PROVIDER_MAX_OUTPUT_BYTES` | Maximum accumulated provider text/reasoning output (default: `16777216` = 16 MiB) |
 | `IRONCREW_PROVIDER_CONNECT_TIMEOUT_SECS` | Provider TCP/TLS connection deadline (default: `10`; range: 1–120 seconds; invalid or excessive values use the default) |
 | `IRONCREW_PROVIDER_REQUEST_TIMEOUT_SECS` | Total provider request deadline, including response streaming (default: `900`; range: 1–86400 seconds). Raise deliberately for unusually long extended-thinking responses |

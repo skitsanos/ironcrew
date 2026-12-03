@@ -6202,3 +6202,151 @@ async fn pg_human_input_registration_enforces_aggregate_capacity() {
     assert_eq!(retained, 16);
     pool.close().await;
 }
+
+#[tokio::test]
+async fn recovery_event_sequence_replays_through_a_peer_store() {
+    use async_trait::async_trait;
+    use ironcrew::engine::agent::Agent;
+    use ironcrew::engine::crew::{Crew, ProviderConfig, run_crew};
+    use ironcrew::engine::eventbus::{DurableEventPersistence, EventBus};
+    use ironcrew::engine::memory::MemoryStore;
+    use ironcrew::engine::task::Task;
+    use ironcrew::llm::provider::{ChatRequest, ChatResponse, LlmProvider, ToolSchema};
+    use ironcrew::tools::registry::ToolRegistry;
+    use ironcrew::utils::error::Result;
+
+    struct RecoveryFixture(AtomicBool);
+
+    #[async_trait]
+    impl LlmProvider for RecoveryFixture {
+        async fn chat(&self, _: ChatRequest) -> Result<ChatResponse> {
+            if !self.0.swap(true, Ordering::SeqCst) {
+                return Err(IronCrewError::Provider("fixture primary failure".into()));
+            }
+            Ok(ChatResponse {
+                content: Some("fixture recovered".into()),
+                ..Default::default()
+            })
+        }
+
+        async fn chat_with_tools(
+            &self,
+            request: ChatRequest,
+            _: &[ToolSchema],
+        ) -> Result<ChatResponse> {
+            self.chat(request).await
+        }
+    }
+
+    let Some(url) = pg_url() else {
+        eprintln!("SKIP recovery event replay: IRONCREW_TEST_PG_URL unset");
+        return;
+    };
+    let prefix = "recovery_event_fixture_";
+    reset(&url, prefix).await;
+    let config = RunEventJournalConfig {
+        max_event_bytes: 4096,
+        ..run_event_config()
+    };
+    let owner = Arc::new(journal_store(&url, prefix, "owner-recovery", config.clone()).await);
+    let peer = journal_store(&url, prefix, "peer-recovery", config).await;
+    let flow = "recovery-fixture";
+    let run_id = "recovery-fixture-run";
+    owner
+        .save_run_intent(intent(
+            run_id,
+            flow,
+            &ironcrew::utils::timestamp::now_rfc3339(),
+            vec![],
+        ))
+        .await
+        .unwrap();
+
+    let mut crew = Crew::new(
+        "Run the recovery fixture".into(),
+        ProviderConfig {
+            provider: "openai".into(),
+            model: "test-model".into(),
+            base_url: None,
+            api_key: None,
+        },
+        MemoryStore::ephemeral(),
+    );
+    crew.eventbus = EventBus::new_durable(64, owner, flow, run_id);
+    crew.add_agent(Agent {
+        name: "fixture-agent".into(),
+        ..Default::default()
+    })
+    .unwrap();
+    crew.add_task(Task {
+        name: "primary".into(),
+        description: "Test recovery".into(),
+        on_error: Some("fallback".into()),
+        ..Default::default()
+    })
+    .unwrap();
+    crew.add_task(Task {
+        name: "fallback".into(),
+        description: "Return recovery evidence".into(),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let results = run_crew(
+        &crew,
+        Arc::new(RecoveryFixture(AtomicBool::new(false))),
+        &ToolRegistry::new(),
+    )
+    .await
+    .unwrap();
+    assert!(results.iter().all(|result| result.success));
+    assert_eq!(
+        crew.eventbus.flush_durable().await,
+        DurableEventPersistence::Persisted
+    );
+
+    let page = peer.read_run_events(flow, run_id, 0).await.unwrap();
+    let events = page
+        .events
+        .iter()
+        .filter(|event| {
+            matches!(
+                event.event_type.as_str(),
+                "task_assigned" | "task_completed" | "task_failed"
+            )
+        })
+        .collect::<Vec<_>>();
+    let lifecycle = events
+        .iter()
+        .map(|event| {
+            (
+                event.event_type.as_str(),
+                event.payload["data"]["task"].as_str().unwrap(),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        lifecycle,
+        [
+            ("task_assigned", "primary"),
+            ("task_assigned", "fallback"),
+            ("task_completed", "fallback"),
+            ("task_completed", "primary"),
+        ]
+    );
+    assert_eq!(
+        events[2].payload["data"]["usage"]["settled"]["requests"],
+        "1"
+    );
+    assert_eq!(
+        events[3].payload["data"]["usage"]["settled"]["requests"],
+        "1"
+    );
+    assert_eq!(events[3].payload["data"]["recovery"]["handler"], "fallback");
+    assert!(
+        events[3].payload["data"]["recovery"]["original_error"]
+            .as_str()
+            .unwrap()
+            .contains("fixture primary failure"),
+    );
+}

@@ -478,6 +478,10 @@ fn test_validate_json_lua_invalid() {
 
 #[test]
 fn test_template_global() {
+    ironcrew::tools::template_render::configure_worker_executable(
+        env!("CARGO_BIN_EXE_ironcrew").into(),
+    )
+    .unwrap();
     let lua = create_crew_lua().unwrap();
     let result: String = lua
         .load(r#"return template("Hello {{ name }}, you have {{ count }} items.", {name = "Alice", count = 42})"#)
@@ -488,6 +492,10 @@ fn test_template_global() {
 
 #[test]
 fn test_template_with_loop() {
+    ironcrew::tools::template_render::configure_worker_executable(
+        env!("CARGO_BIN_EXE_ironcrew").into(),
+    )
+    .unwrap();
     let lua = create_crew_lua().unwrap();
     let result: String = lua
         .load(r#"return template("{% for item in items %}{{ item }},{% endfor %}", {items = {"a", "b", "c"}})"#)
@@ -498,6 +506,10 @@ fn test_template_with_loop() {
 
 #[test]
 fn test_template_available_in_tool_lua() {
+    ironcrew::tools::template_render::configure_worker_executable(
+        env!("CARGO_BIN_EXE_ironcrew").into(),
+    )
+    .unwrap();
     let lua = create_tool_lua().unwrap();
     let result: String = lua
         .load(r#"return template("{{ x }} + {{ y }}", {x = 1, y = 2})"#)

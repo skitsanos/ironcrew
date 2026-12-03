@@ -58,7 +58,20 @@ pub(super) async fn validate(lua: &Lua, originals: &[AnyUserData]) -> Result<sup
                 )));
             }
             if let Some(condition) = &task.condition {
-                lua.load(format!("return ({condition})")).into_function()?;
+                let uses_interpolation = condition.contains("${results.");
+                report.conditions_with_result_interpolation += usize::from(uses_interpolation);
+                crate::lua::source::load_text(lua, format!("return ({condition})"))
+                    .into_function()
+                    .map_err(|error| {
+                        if uses_interpolation {
+                            IronCrewError::Validation(format!(
+                                "Task '{}' condition contains result interpolation. Read values through the Lua results table. {error}",
+                                task.name
+                            ))
+                        } else {
+                            IronCrewError::Lua(error)
+                        }
+                    })?;
             }
             for agent in crew
                 .agents

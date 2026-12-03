@@ -31,6 +31,7 @@ pub(crate) struct Report {
     pub crews: usize,
     pub agents: usize,
     pub tasks: usize,
+    pub conditions_with_result_interpolation: usize,
 }
 
 pub(crate) fn active(lua: &Lua) -> bool {
@@ -114,8 +115,7 @@ pub(crate) async fn evaluate(path: &Path) -> Result<Report> {
     // Shared instruction/time/declaration budgets span ALL source VMs.
     let outcome = async {
         if let Some(config) = snapshot.source(Path::new("config.lua"))? {
-            let defaults: Table = lua
-                .load(config.source())
+            let defaults: Table = super::source::load_text(&lua, config.source())
                 .set_name("@config.lua")
                 .eval_async()
                 .await?;
@@ -132,8 +132,7 @@ pub(crate) async fn evaluate(path: &Path) -> Result<Report> {
             // Production declaration loaders use a fresh VM per file too;
             // config or another declaration must not alter these globals.
             let declaration_lua = vm::create(state.clone())?;
-            let table = declaration_lua
-                .load(file.source())
+            let table = super::source::load_text(&declaration_lua, file.source())
                 .set_name(file.relative_path().to_string_lossy())
                 .eval_async::<Table>()
                 .await?;
@@ -143,8 +142,7 @@ pub(crate) async fn evaluate(path: &Path) -> Result<Report> {
         let mut tools = Vec::new();
         for file in snapshot.direct_children(Path::new("tools"))? {
             let declaration_lua = vm::create(state.clone())?;
-            let table = declaration_lua
-                .load(file.source())
+            let table = super::source::load_text(&declaration_lua, file.source())
                 .set_name(file.relative_path().to_string_lossy())
                 .eval_async::<Table>()
                 .await?;
@@ -181,7 +179,7 @@ pub(crate) async fn evaluate(path: &Path) -> Result<Report> {
             snapshot.root().to_path_buf(),
         )?;
         super::api::set_ironcrew_mode(&lua, "validate")?;
-        lua.load(source.source())
+        super::source::load_text(&lua, source.source())
             .set_name(source.relative_path().to_string_lossy())
             .exec_async()
             .await?;

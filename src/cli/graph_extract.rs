@@ -11,8 +11,7 @@ use crate::lua::api::{
     agent_from_lua_table, load_agents_from_files, load_tool_defs_from_files,
     register_agent_constructor, task_from_lua_table,
 };
-use crate::lua::limits::LuaExecutionGuard;
-use crate::lua::sandbox::create_crew_lua;
+use crate::lua::{limits::LuaExecutionGuard, sandbox::create_crew_lua, source::load_text};
 use crate::utils::error::{IronCrewError, Result};
 
 // ---------------------------------------------------------------------------
@@ -320,8 +319,8 @@ pub fn extract_graph_data(path: &Path) -> Result<GraphData> {
     // wrapping in pcall so the Lua VM stays alive.
     let wrapped = format!("local __ok, __err = pcall(function()\n{}\nend)\n", source);
     let first_pass = LuaExecutionGuard::begin(&lua)
-        .map_err(IronCrewError::Lua)
-        .and_then(|_execution| lua.load(&wrapped).exec().map_err(IronCrewError::Lua));
+        .and_then(|_execution| load_text(&lua, &wrapped).exec())
+        .map_err(IronCrewError::Lua);
     match first_pass {
         Ok(_) => {}
         Err(e) => {
@@ -356,8 +355,8 @@ pub fn extract_graph_data(path: &Path) -> Result<GraphData> {
                     locals, crew_portion
                 );
                 let fallback_pass = LuaExecutionGuard::begin(&lua)
-                    .map_err(IronCrewError::Lua)
-                    .and_then(|_execution| lua.load(&fallback).exec().map_err(IronCrewError::Lua));
+                    .and_then(|_execution| load_text(&lua, &fallback).exec())
+                    .map_err(IronCrewError::Lua);
                 match fallback_pass {
                     Ok(_) => {}
                     Err(e) => {

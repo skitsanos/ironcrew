@@ -320,9 +320,12 @@ See [docs/tools.md](tools.md#delegation-primitives) for the full comparison.
 - **Use `system_prompt` for persona and constraints.** The default prompt is generic;
   a custom system prompt lets you define tone, format rules, or domain expertise.
 
-- **Assign tools explicitly.** Only tools listed in the agent's `tools` field are
-  available to that agent. This prevents unwanted tool use and keeps the LLM prompt
-  focused.
+- **Assign tools explicitly.** IronCrew advertises and dispatches only the tools
+  listed for the current agent. If the provider requests any unadvertised tool,
+  the task or turn fails with a provider error before any call in that response
+  runs. The error excludes tool names and arguments. This also applies when the
+  agent has no tools, when another agent delegates to it, and on every turn
+  of an agent dialog.
 
 - **Use low temperature for structured output** (`0.1`) and higher for creative
   tasks (`0.7+`).

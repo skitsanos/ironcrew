@@ -19,6 +19,12 @@ pub async fn cmd_evaluate(path: &Path, worker: bool) -> Result<()> {
         "Construction validation PASSED: {} crew(s), {} agent(s), {} task(s).",
         report.crews, report.agents, report.tasks
     );
+    if report.conditions_with_result_interpolation != 0 {
+        println!(
+            "Warning: {} task condition(s) contain result interpolation. Read values through the Lua results table.",
+            report.conditions_with_result_interpolation
+        );
+    }
     println!(
         "Evaluated construction only. Callback bodies, untaken branches, credentials, external state and runtime behavior are not validated."
     );

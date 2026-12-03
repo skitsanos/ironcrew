@@ -1,5 +1,6 @@
 use super::*;
 use crate::engine::agent::AgentSelector;
+use crate::engine::eventbus::{CrewEvent, EventBus};
 use crate::engine::executor::TaskExecutionContext;
 
 /// Handle a task error by running the on_error handler task if one is configured.
@@ -18,6 +19,7 @@ pub async fn handle_task_error(
     _memory: &MemoryStore,
     model: &str,
     max_tool_rounds: usize,
+    lifecycle: Option<(&EventBus, usize)>,
 ) -> Option<TaskResult> {
     let error_handler_name = task.on_error.as_ref()?;
 
@@ -57,6 +59,14 @@ pub async fn handle_task_error(
         AgentSelector::select(crew_agents, error_task)
     };
 
+    if let Some((bus, phase)) = lifecycle {
+        bus.emit(CrewEvent::TaskAssigned {
+            task: error_handler_name.clone(),
+            agent: error_agent.name.clone(),
+            phase,
+        });
+    }
+
     let error_model = error_agent
         .model
         .clone()
@@ -66,7 +76,7 @@ pub async fn handle_task_error(
     let tracker = match crate::llm::scope::child_scope(provider.as_ref()) {
         Ok(tracker) => tracker,
         Err(error) => {
-            return Some(TaskResult {
+            let result = TaskResult {
                 task: error_handler_name.clone(),
                 agent: error_agent.name.clone(),
                 output: error.to_string(),
@@ -74,7 +84,15 @@ pub async fn handle_task_error(
                 duration_ms: 0,
                 usage: UsageSnapshot::unavailable(),
                 reasoning: None,
-            });
+            };
+            if let Some((bus, _)) = lifecycle {
+                bus.emit(CrewEvent::task_terminal(
+                    &result,
+                    result.usage.clone(),
+                    None,
+                ));
+            }
+            return Some(result);
         }
     };
     let provider = crate::llm::scope::with_usage_tracker(provider, tracker.clone());
@@ -95,6 +113,7 @@ pub async fn handle_task_error(
         before_task_hook: None,
         after_task_hook: None,
         ask_human: None,
+        eventbus: lifecycle.map(|(bus, _)| bus),
     }
     .execute_with_literal_context(Some((&error_label, error_msg)))
     .await;
@@ -102,7 +121,14 @@ pub async fn handle_task_error(
         Ok((output, reasoning, _usage)) => (output, reasoning, true),
         Err(error) => (error.to_string(), None, false),
     };
-    let (output, success, usage) = match handler_usage(&tracker, results.get(error_handler_name)) {
+    let invocation = crate::llm::scope::snapshot(&tracker);
+    let event_usage = invocation
+        .as_ref()
+        .cloned()
+        .unwrap_or_else(|_| UsageSnapshot::unavailable());
+    let retained =
+        invocation.and_then(|usage| handler_usage(usage, results.get(error_handler_name)));
+    let (output, success, usage) = match retained {
         Ok(usage) => (output, success, usage),
         Err(error) => (error.to_string(), false, UsageSnapshot::unavailable()),
     };
@@ -111,7 +137,7 @@ pub async fn handle_task_error(
     } else {
         crate::metrics::TaskOutcome::Error
     });
-    Some(TaskResult {
+    let result = TaskResult {
         task: error_handler_name.clone(),
         agent: error_agent.name.clone(),
         output,
@@ -119,14 +145,17 @@ pub async fn handle_task_error(
         duration_ms: error_start.elapsed().as_millis() as u64,
         usage,
         reasoning,
-    })
+    };
+    if let Some((bus, _)) = lifecycle {
+        bus.emit(CrewEvent::task_terminal(&result, event_usage, None));
+    }
+    Some(result)
 }
 
 fn handler_usage(
-    tracker: &crate::usage::UsageTracker,
+    mut usage: UsageSnapshot,
     previous: Option<&TaskResult>,
 ) -> crate::utils::error::Result<UsageSnapshot> {
-    let mut usage = crate::llm::scope::snapshot(tracker)?;
     if let Some(previous) = previous {
         // Reused handler names retain all disjoint invocations, not just the
         // last output. The enclosing tracker already includes them; do not

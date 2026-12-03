@@ -86,7 +86,7 @@ pub async fn cmd_run(
 
     let execution_result = {
         let _execution = LuaExecutionGuard::begin(&lua).map_err(IronCrewError::Lua)?;
-        lua.load(&script)
+        crate::lua::source::load_text(&lua, &script)
             .exec_async()
             .await
             .map_err(IronCrewError::Lua)
