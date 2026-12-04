@@ -56,7 +56,7 @@ pub async fn cmd_serve(host: &str, port: u16, flows_dir: &Path) -> Result<()> {
     }
 
     // Bootstrap one persistence store and reuse its connection pool.
-    let store = crate::engine::store::create_store(flows_dir.join(".ironcrew"))
+    let store = crate::engine::store::create_store(state_dir(&flows_dir)?)
         .await
         .map_err(|e| IronCrewError::Validation(format!("Failed to init store: {}", e)))?;
 

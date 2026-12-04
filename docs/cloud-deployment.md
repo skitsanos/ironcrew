@@ -33,6 +33,7 @@ targets, not evidence that the image has been published. Read the
   content-addressed Wolfi base index and performs no moving package install.
 - The image defaults to numeric UID `10001` and group `0`; writable directories are group-writable so OpenShift can substitute its namespace-assigned UID.
 - The image has a runnable `CMD` (`ironcrew serve --flows-dir /flows`) and listens on port `3000` unless an environment port overrides it.
+- The image selects JSON and sets `IRONCREW_STATE_DIR=/data/state` so `/flows` can stay read-only. Supply an API token for the public listener.
 - No systemd, no daemonization — runs in the foreground; logs to stderr.
 
 ---
@@ -476,7 +477,7 @@ IronCrew can store run records in three backends. **Choose based on your platfor
 
 | Backend | Best for | Env |
 |---|---|---|
-| JSON files | single-pod deployments with mounted PVC | `IRONCREW_STORE=json` (default) |
+| JSON files | single-pod deployments with a writable volume at `/data` | `IRONCREW_STORE=json`, `IRONCREW_STATE_DIR=/data/state` (image defaults) |
 | SQLite | single-pod or small team, self-contained | `IRONCREW_STORE=sqlite`, `IRONCREW_STORE_PATH=/data/ironcrew.db` |
 | PostgreSQL | durable production storage and safe restart recovery | `IRONCREW_STORE=postgres`, `DATABASE_URL=postgres://...` |
 

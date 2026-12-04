@@ -340,16 +340,18 @@ contain sensitive task output.
 
 ## Storage Backends
 
-**Default (JSON files).** By default, run records are stored as individual JSON
-files under `<flow>/.ironcrew/runs/`. This requires no extra dependencies and
-works well for development and moderate workloads. The asynchronous store
+**Default (JSON files).** Run records are stored as individual JSON files under
+`runs/` in the state directory. For `serve`, this is `<flows-dir>/.ironcrew`
+unless `IRONCREW_STATE_DIR` is set. The container uses `/data/state`. One-shot
+CLI commands use `<flow>/.ironcrew`. JSON storage requires no extra dependencies
+and works well for development and moderate workloads. The asynchronous store
 adapter moves directory access, JSON parsing, atomic writes, and fsyncs onto
 owned blocking workers; its process-wide file lock never parks a Tokio worker.
 Persistent crew-memory load/save uses the same blocking-worker boundary.
 
 **SQLite backend.** Set `IRONCREW_STORE=sqlite` to store run records in a SQLite
-database instead. The database file defaults to `<flow>/.ironcrew/ironcrew.db`
-but can be overridden with `IRONCREW_STORE_PATH`. SQLite is a good choice when
+database. The database file defaults to `ironcrew.db` in the state directory
+and can be overridden with `IRONCREW_STORE_PATH`. SQLite is a good choice when
 you have many runs and want faster queries or a single-file store.
 
 **PostgreSQL backend.** Set `IRONCREW_STORE=postgres` with `DATABASE_URL` for
@@ -444,14 +446,15 @@ avoid leaking secrets in shell history:
 ```bash
 docker run -p 3000:3000 \
   --env-file .env \
-  -e IRONCREW_API_TOKEN=replace-with-a-random-32-byte-token \
   -e IRONCREW_CORS_ORIGINS=https://app.example.com \
-  -v ./flows:/app/flows \
-  ironcrew serve --host 0.0.0.0 --port 3000 --flows-dir /app/flows
+  -v ironcrew-data:/data \
+  -v ./flows:/flows:ro \
+  ironcrew
 ```
 
-Bind to `0.0.0.0` inside the container so the port mapping works. Always set
-`IRONCREW_API_TOKEN` and `IRONCREW_CORS_ORIGINS` in production deployments.
+The image binds to `0.0.0.0` and stores JSON state in the `/data` volume. Set
+`IRONCREW_API_TOKEN` in `.env`. Configure `IRONCREW_CORS_ORIGINS` for browser
+clients that access the API from another origin.
 
 **Kubernetes.** Endpoint removal and the pod's `SIGTERM` lifecycle overlap;
 readiness failure is not proof that every ingress path has already stopped

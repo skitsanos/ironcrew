@@ -1354,8 +1354,6 @@ docker volume create ironcrew-data
 docker run --rm -p 127.0.0.1:3000:3000 \
   --env OPENAI_API_KEY \
   --env IRONCREW_API_TOKEN \
-  -e IRONCREW_STORE=sqlite \
-  -e IRONCREW_STORE_PATH=/data/ironcrew.db \
   -e IRONCREW_CORS_ORIGINS=https://app.example.com \
   -v ironcrew-data:/data \
   -v ./flows:/flows:ro \
@@ -1370,12 +1368,14 @@ bit-for-bit reproducibility guarantee. The image runs as numeric non-root UID
 default command.
 
 The image sets `IRONCREW_HOST=0.0.0.0`, so the published port is reachable
-without an extra bind flag. A host-built binary still defaults to `127.0.0.1`
-unless `PORT`, `IRONCREW_HOST`, or `--host` selects another address.
+without an extra bind flag. Set an API token to start that listener. A
+host-built binary still defaults to `127.0.0.1` unless `PORT`, `IRONCREW_HOST`,
+or `--host` selects another address.
 Set `OPENAI_API_KEY` in the host environment before running an OpenAI-backed
-flow. The named volume holds the SQLite database and file outputs under
-`/data/outputs`. The image supplies the output root and disables MCP transports
-by default.
+flow. The named volume holds the default JSON store under `/data/state` and
+file outputs under `/data/outputs`. To use SQLite instead, set
+`IRONCREW_STORE=sqlite` and, optionally, `IRONCREW_STORE_PATH=/data/ironcrew.db`.
+The image supplies the output root and disables MCP transports by default.
 ## Run and message token budgets
 
 [`IRONCREW_MAX_RUN_TOKENS`](token-budgets.md) applies per HTTP flow entrypoint
