@@ -213,6 +213,14 @@ pub trait StateStore: Send + Sync {
     /// pre-allocate an id so SSE subscribers can join mid-flight.
     async fn save_run_intent(&self, intent: RunIntent) -> Result<String>;
 
+    /// Populate the crew metadata of an unkeyed HTTP intent already published
+    /// by this owner. The shared store must reject missing or fenced intents.
+    async fn hydrate_unkeyed_run_intent(&self, _intent: RunIntent) -> Result<String> {
+        Err(crate::utils::error::IronCrewError::Validation(
+            "Unkeyed provisional run intents require a shared state store".into(),
+        ))
+    }
+
     /// Called when a run completes (success, partial failure, or hard
     /// failure). Atomically transitions an owned in-flight record (Running or
     /// WaitingForInput) to a terminal state. The first terminal writer wins;
@@ -628,69 +636,7 @@ pub trait StateStore: Send + Sync {
     async fn count_audit_events(&self, filter: &AuditFilter) -> Result<u64>;
 }
 
-/// Create a StateStore based on environment configuration.
-///
-/// `IRONCREW_STORE=json` (local default) — JSON files in the given directory
-/// `IRONCREW_STORE=sqlite` — SQLite database
-/// `IRONCREW_STORE=postgres` — PostgreSQL 18+ (requires `postgres` feature)
-/// `IRONCREW_STORE_PATH=<path>` — path for SQLite db (default: `<default_dir>/ironcrew.db`)
-/// `DATABASE_URL=postgres://...` — PostgreSQL connection string
-/// `IRONCREW_PG_TABLE_PREFIX=prefix_` — table prefix for shared databases
-/// `IRONCREW_DB_POOL_SIZE=10` — max PostgreSQL connections in the pool
-/// `IRONCREW_DB_CONNECT_RETRIES=10` — retries (after the first attempt) when the
-///   database is unreachable at startup, with exponential backoff
-/// `IRONCREW_DB_CONNECT_BACKOFF_MS=1000` — base backoff between connect retries
-/// `IRONCREW_INSTANCE_ID=<unique runtime id>` — optional process/pod identity
-/// `IRONCREW_RUN_LEASE_TTL_SECONDS=60` — stale-run ownership timeout
-///
-/// Returns an `Arc` so the same instance can be shared across the crew's
-/// `run()`, `conversation()`, and `dialog()` call paths without re-opening
-/// the underlying connection/pool.
-pub async fn create_store(
-    default_dir: std::path::PathBuf,
-) -> Result<std::sync::Arc<dyn StateStore>> {
-    let store_type = match std::env::var("IRONCREW_STORE") {
-        Ok(value) => value,
-        Err(std::env::VarError::NotPresent) => "json".into(),
-        Err(std::env::VarError::NotUnicode(_)) => {
-            return Err(crate::utils::error::IronCrewError::Validation(
-                "IRONCREW_STORE must contain valid UTF-8".into(),
-            ));
-        }
-    };
-
-    match store_type.to_lowercase().as_str() {
-        "json" => Ok(std::sync::Arc::new(
-            super::run_history::JsonFileStore::open(default_dir).await?,
-        )),
-        "sqlite" => {
-            let db_path = std::env::var("IRONCREW_STORE_PATH")
-                .map(std::path::PathBuf::from)
-                .unwrap_or_else(|_| default_dir.join("ironcrew.db"));
-            let store = super::store_bootstrap::open_sqlite(db_path).await?;
-            Ok(std::sync::Arc::new(store))
-        }
-        #[cfg(feature = "postgres")]
-        "postgres" | "postgresql" => {
-            let database_url = std::env::var("DATABASE_URL").map_err(|_| {
-                crate::utils::error::IronCrewError::Validation(
-                    "IRONCREW_STORE=postgres requires DATABASE_URL env var".into(),
-                )
-            })?;
-            let table_prefix = std::env::var("IRONCREW_PG_TABLE_PREFIX").unwrap_or_default();
-            let store =
-                super::postgres_store::PostgresStore::new(&database_url, &table_prefix).await?;
-            Ok(std::sync::Arc::new(store))
-        }
-        #[cfg(not(feature = "postgres"))]
-        "postgres" | "postgresql" => Err(crate::utils::error::IronCrewError::Validation(
-            "PostgreSQL backend requires building with --features postgres".into(),
-        )),
-        other => Err(crate::utils::error::IronCrewError::Validation(format!(
-            "Unknown IRONCREW_STORE value '{other}'; expected json, sqlite, or postgres"
-        ))),
-    }
-}
+pub use super::store_bootstrap::create_store;
 
 #[cfg(test)]
 mod tests {

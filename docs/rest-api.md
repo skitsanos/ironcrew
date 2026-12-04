@@ -59,9 +59,11 @@ is rejected -- only single-component names are accepted.
 
 ## Running a Flow
 
-`POST /flows/{flow}/run` launches execution in the background and returns immediately
-with a `run_id`. The JSON request body (if any) is injected as a global `input` table
-in Lua.
+`POST /flows/{flow}/run` launches execution in the background and returns a
+`run_id`. With PostgreSQL, acceptance follows the durable write of the run
+record, including requests without an `Idempotency-Key`. You can open the
+returned `events_url` as soon as the request returns. The JSON request body
+(if any) is injected as a global `input` table in Lua.
 
 ```bash
 curl -X POST http://localhost:3000/flows/research-crew/run \

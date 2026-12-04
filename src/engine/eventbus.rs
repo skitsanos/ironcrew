@@ -910,9 +910,9 @@ fn durable_append_error_is_retryable(error: &IronCrewError) -> bool {
     match error {
         IronCrewError::Io(_) | IronCrewError::Http(_) => true,
         IronCrewError::Validation(message) => {
-            // The run worker can emit immediately before its run-intent row is
-            // visible. PostgreSQL transport/pool failures currently also use
-            // the validation envelope; both classes get only bounded retries.
+            // A missing owning row and PostgreSQL transport/pool failures
+            // currently share the validation envelope. Retry them within the
+            // same bounded write deadline.
             message.contains("not found") || message.starts_with("PostgreSQL run-event")
         }
         _ => false,

@@ -24,7 +24,7 @@
     },
     {
       "path": "src/api/handlers.rs",
-      "max_lines": 3584,
+      "max_lines": 3539,
       "rationale": "IC-011 baseline, ratcheted by IC-029 flow-inspection extraction: run HTTP handlers still combine readiness, idempotent execution, terminal persistence, cancellation, HITL, history, and run SSE coordination; extract route families before adding endpoints. IC-031/IC-034: run-store lookups distinguish missing from unavailable, and 5xx bodies are sanitized. IC-047: admission and lifecycle helpers extracted; ceiling ratcheted."
     },
     {
@@ -119,8 +119,8 @@
     },
     {
       "path": "src/engine/store.rs",
-      "max_lines": 763,
-      "rationale": "IC-011 baseline, ratcheted by IC-029 local-backend bootstrap extraction: the StateStore contract owns lease and instance configuration, backend capability defaults, all durable protocol methods, and backend selection; split the trait's protocol families before adding another store capability."
+      "max_lines": 709,
+      "rationale": "IC-011 baseline, ratcheted after backend bootstrap extraction. The StateStore contract owns lease and instance configuration, backend capability defaults, and the durable protocol methods. Split the trait's protocol families before expanding it."
     },
     {
       "path": "src/engine/task.rs",
@@ -149,7 +149,7 @@
     },
     {
       "path": "src/lua/crew_userdata.rs",
-      "max_lines": 913,
+      "max_lines": 912,
       "rationale": "IC-011 baseline: Lua Crew userdata combines agent-tool finalization, run lifecycle staging, orchestration entry points, cancellation, event publication, and result conversion; split run lifecycle before adding userdata methods. Task 8: passes the `lua` handle into build_conversation for app-db fingerprint lookup. IC-044 ratchet after extracting request construction or related tests/helpers."
     },
     {

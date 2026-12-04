@@ -4,6 +4,9 @@ impl StateStore for PostgresStore {
     async fn save_run_intent(&self, intent: RunIntent) -> Result<String> {
         self.insert_run_intent(intent).await
     }
+    async fn hydrate_unkeyed_run_intent(&self, intent: RunIntent) -> Result<String> {
+        self.hydrate_unkeyed_intent(intent).await
+    }
     async fn update_run_completion(
         &self,
         run_id: &str,

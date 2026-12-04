@@ -3964,6 +3964,10 @@ async fn pg_run_intent_hydrates_only_linked_provisional_row() {
         task_count: 4,
         tags: vec!["hydrated".into()],
     };
+    assert!(matches!(
+        store.hydrate_unkeyed_run_intent(hydrated.clone()).await,
+        Err(IronCrewError::Conflict(_))
+    ));
     assert_eq!(
         store.save_run_intent(hydrated).await.unwrap(),
         "provisional-run"
@@ -4045,6 +4049,32 @@ async fn pg_run_intent_hydrates_only_linked_provisional_row() {
         store.get_run("ordinary-run").await.unwrap().tags,
         vec!["first"]
     );
+
+    let metadata = intent(
+        "ordinary-run",
+        "flow-a",
+        "2026-07-19T12:00:01Z",
+        vec!["unkeyed".into()],
+    );
+    assert!(matches!(
+        other_owner
+            .hydrate_unkeyed_run_intent(metadata.clone())
+            .await,
+        Err(IronCrewError::Conflict(_))
+    ));
+    assert!(matches!(
+        store
+            .hydrate_unkeyed_run_intent(RunIntent {
+                flow: "flow-b".into(),
+                ..metadata.clone()
+            })
+            .await,
+        Err(IronCrewError::Conflict(_))
+    ));
+    store.hydrate_unkeyed_run_intent(metadata).await.unwrap();
+    let run = store.get_run("ordinary-run").await.unwrap();
+    assert_eq!(run.tags, vec!["unkeyed"]);
+    assert_eq!(run.started_at, "2026-07-19T12:00:00Z");
 }
 
 #[tokio::test]

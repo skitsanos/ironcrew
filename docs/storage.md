@@ -400,9 +400,12 @@ replicas. The mailbox does not rehydrate an owner after pod loss.
 
 ### Bounded PostgreSQL run-event journal
 
-Every PostgreSQL-backed HTTP run uses the shared event journal; it does not
-require an `Idempotency-Key` or HITL encryption key. The automatically created
-`{prefix}run_events` table stores ordered payloads, `{prefix}run_event_state`
+Every PostgreSQL-backed HTTP run uses the shared event journal. An
+`Idempotency-Key` and HITL encryption keys are optional for event replay. The
+server commits the run record before acknowledging the start or executing
+flow setup, so events emitted before `crew:run()` have an owning row. The
+crew fills in the run metadata when `crew:run()` starts. The automatically
+created `{prefix}run_events` table stores ordered payloads, `{prefix}run_event_state`
 stores replay bounds/completeness, and `{prefix}run_event_usage` maintains
 global logical accounting. JSON and SQLite do not implement these tables and
 keep process-local run replay.
