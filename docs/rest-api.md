@@ -59,9 +59,11 @@ is rejected -- only single-component names are accepted.
 
 ## Running a Flow
 
-`POST /flows/{flow}/run` launches execution in the background and returns immediately
-with a `run_id`. The JSON request body (if any) is injected as a global `input` table
-in Lua.
+`POST /flows/{flow}/run` launches execution in the background and returns a
+`run_id`. With PostgreSQL, acceptance follows the durable write of the run
+record, including requests without an `Idempotency-Key`. You can open the
+returned `events_url` as soon as the request returns. The JSON request body
+(if any) is injected as a global `input` table in Lua.
 
 ```bash
 curl -X POST http://localhost:3000/flows/research-crew/run \
@@ -135,7 +137,7 @@ be exactly `sha256:` followed by 64 lowercase hexadecimal characters.
 
 ```json
 {
-  "version": "5.0.0",
+  "version": "5.0.1",
   "instance_id": "replica-a",
   "process_start_id": "9b0d1822-c5e8-4bf1-8b78-8133f9287710",
   "deployment": {
@@ -1170,7 +1172,7 @@ curl http://localhost:3000/health
 ```json
 {
   "status": "ok",
-  "version": "5.0.0"
+  "version": "5.0.1"
 }
 ```
 
@@ -1185,7 +1187,7 @@ lifecycle withdrawal, readiness returns `503` with the exact current phase:
   "status": "not_ready",
   "component": "lifecycle",
   "lifecycle_state": "draining",
-  "version": "5.0.0"
+  "version": "5.0.1"
 }
 ```
 
@@ -1354,8 +1356,6 @@ docker volume create ironcrew-data
 docker run --rm -p 127.0.0.1:3000:3000 \
   --env OPENAI_API_KEY \
   --env IRONCREW_API_TOKEN \
-  -e IRONCREW_STORE=sqlite \
-  -e IRONCREW_STORE_PATH=/data/ironcrew.db \
   -e IRONCREW_CORS_ORIGINS=https://app.example.com \
   -v ironcrew-data:/data \
   -v ./flows:/flows:ro \
@@ -1370,12 +1370,14 @@ bit-for-bit reproducibility guarantee. The image runs as numeric non-root UID
 default command.
 
 The image sets `IRONCREW_HOST=0.0.0.0`, so the published port is reachable
-without an extra bind flag. A host-built binary still defaults to `127.0.0.1`
-unless `PORT`, `IRONCREW_HOST`, or `--host` selects another address.
+without an extra bind flag. Set an API token to start that listener. A
+host-built binary still defaults to `127.0.0.1` unless `PORT`, `IRONCREW_HOST`,
+or `--host` selects another address.
 Set `OPENAI_API_KEY` in the host environment before running an OpenAI-backed
-flow. The named volume holds the SQLite database and file outputs under
-`/data/outputs`. The image supplies the output root and disables MCP transports
-by default.
+flow. The named volume holds the default JSON store under `/data/state` and
+file outputs under `/data/outputs`. To use SQLite instead, set
+`IRONCREW_STORE=sqlite` and, optionally, `IRONCREW_STORE_PATH=/data/ironcrew.db`.
+The image supplies the output root and disables MCP transports by default.
 ## Run and message token budgets
 
 [`IRONCREW_MAX_RUN_TOKENS`](token-budgets.md) applies per HTTP flow entrypoint

@@ -30,6 +30,7 @@ mod ic019_quota;
 mod ic019_rates;
 mod ic019_support;
 mod ic020;
+mod run_sse_first_subscription;
 mod support;
 
 use support::{

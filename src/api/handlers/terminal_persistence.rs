@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::run_history::RunIntent;
 
 /// Persist one terminal transition for an HTTP-owned run. A normal
 /// `crew:run()` contributes its staged, result-bearing completion only after

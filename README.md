@@ -4,9 +4,9 @@
 
 Works with OpenAI (Chat Completions + Responses API), Anthropic Claude (native), Google Gemini, Groq, Kimi K3.1 Pro, DeepSeek, xAI/Grok, Ollama, and any OpenAI-compatible API. Supports reasoning/thinking capture across providers. No Python, no Node.js, no Docker required — just one binary and your Lua scripts.
 
-IronCrew **5.0.0** tightens tool permissions and Lua execution boundaries,
-refreshes model providers, and raises the PostgreSQL minimum to 18. Read the
-[release and upgrade notes](docs/releases/v5.0.0.md) before upgrading.
+IronCrew **5.0.1** fixes container startup with read-only flows and the first
+SSE subscription to PostgreSQL-backed runs. Read the
+[release and upgrade notes](docs/releases/v5.0.1.md) before upgrading.
 
 Standard releases publish signed GitHub assets and promote the same OCI image
 to Docker Hub's versioned tag and `latest` through the protected workflow.

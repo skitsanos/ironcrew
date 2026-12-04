@@ -19,7 +19,7 @@ The PostgreSQL cross-replica HITL mailbox and run-event journal described here
 require IronCrew v3.0.0 or newer. The legacy `2.22.0` image does not contain
 those capabilities.
 
-The current source tree prepares v5.0.0. Its image references below are release
+The current source tree prepares v5.0.1. Its image references below are release
 targets, not evidence that the image has been published. Read the
 [v5 upgrade notes](releases/v5.0.0.md) before upgrading existing stores or clients.
 
@@ -33,6 +33,7 @@ targets, not evidence that the image has been published. Read the
   content-addressed Wolfi base index and performs no moving package install.
 - The image defaults to numeric UID `10001` and group `0`; writable directories are group-writable so OpenShift can substitute its namespace-assigned UID.
 - The image has a runnable `CMD` (`ironcrew serve --flows-dir /flows`) and listens on port `3000` unless an environment port overrides it.
+- The image selects JSON and sets `IRONCREW_STATE_DIR=/data/state` so `/flows` can stay read-only. Supply an API token for the public listener.
 - No systemd, no daemonization — runs in the foreground; logs to stderr.
 
 ---
@@ -476,7 +477,7 @@ IronCrew can store run records in three backends. **Choose based on your platfor
 
 | Backend | Best for | Env |
 |---|---|---|
-| JSON files | single-pod deployments with mounted PVC | `IRONCREW_STORE=json` (default) |
+| JSON files | single-pod deployments with a writable volume at `/data` | `IRONCREW_STORE=json`, `IRONCREW_STATE_DIR=/data/state` (image defaults) |
 | SQLite | single-pod or small team, self-contained | `IRONCREW_STORE=sqlite`, `IRONCREW_STORE_PATH=/data/ironcrew.db` |
 | PostgreSQL | durable production storage and safe restart recovery | `IRONCREW_STORE=postgres`, `DATABASE_URL=postgres://...` |
 
@@ -1029,7 +1030,7 @@ spec:
       terminationGracePeriodSeconds: 45
       containers:
       - name: ironcrew
-        image: docker.io/skitsanos/ironcrew:5.0.0
+        image: docker.io/skitsanos/ironcrew:5.0.1
         args: ["serve", "--host", "0.0.0.0", "--port", "8080", "--flows-dir", "/flows"]
         ports:
         - containerPort: 8080

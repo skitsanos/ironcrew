@@ -1,6 +1,25 @@
-use crate::engine::run_history::{RunCompletion, RunTransition};
+use crate::engine::run_history::{RunCompletion, RunIntent, RunTransition};
+use crate::engine::store::StateStore;
 use std::sync::Arc;
 use tokio::sync::Mutex;
+
+/// Installed only by an HTTP worker after the unkeyed shared intent commits.
+/// The first crew invocation consumes it when it supplies the crew metadata.
+pub(crate) struct UnkeyedProvisionalIntent;
+
+pub(super) async fn save_intent(
+    lua: &mlua::Lua,
+    store: &dyn StateStore,
+    mut intent: RunIntent,
+) -> crate::utils::error::Result<String> {
+    // The API pre-assigns the id so requests and events address the same run.
+    intent.suggested_id = lua.app_data_ref::<String>().map(|id| id.clone());
+    if lua.remove_app_data::<UnkeyedProvisionalIntent>().is_some() {
+        store.hydrate_unkeyed_run_intent(intent).await
+    } else {
+        store.save_run_intent(intent).await
+    }
+}
 
 // ---------------------------------------------------------------------------
 // API-owned run lifecycle

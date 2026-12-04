@@ -37,7 +37,8 @@ Environment variables control storage:
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `IRONCREW_STORE` | Backend type: `json`, `sqlite`, or `postgres` (alias `postgresql`; case-insensitive) | `json` |
-| `IRONCREW_STORE_PATH` | Custom path for the SQLite database file | `<flow>/.ironcrew/ironcrew.db` |
+| `IRONCREW_STATE_DIR` | Writable directory for the `serve` JSON store and default SQLite file | `<flows-dir>/.ironcrew` (`/data/state` in the images) |
+| `IRONCREW_STORE_PATH` | Custom path for the SQLite database file | `ironcrew.db` in the state directory |
 | `DATABASE_URL` | PostgreSQL 18+ connection string (required when `IRONCREW_STORE=postgres`) | — |
 | `IRONCREW_PG_TABLE_PREFIX` | Table name prefix for shared PostgreSQL databases: at most 37 lowercase ASCII alphanumeric/underscore bytes | `""` (table = `runs`) |
 | `IRONCREW_DB_POOL_SIZE` | PostgreSQL connection pool size (range 1–128; sized for concurrent HTTP requests, not per-flow) | `10` |
@@ -399,9 +400,12 @@ replicas. The mailbox does not rehydrate an owner after pod loss.
 
 ### Bounded PostgreSQL run-event journal
 
-Every PostgreSQL-backed HTTP run uses the shared event journal; it does not
-require an `Idempotency-Key` or HITL encryption key. The automatically created
-`{prefix}run_events` table stores ordered payloads, `{prefix}run_event_state`
+Every PostgreSQL-backed HTTP run uses the shared event journal. An
+`Idempotency-Key` and HITL encryption keys are optional for event replay. The
+server commits the run record before acknowledging the start or executing
+flow setup, so events emitted before `crew:run()` have an owning row. The
+crew fills in the run metadata when `crew:run()` starts. The automatically
+created `{prefix}run_events` table stores ordered payloads, `{prefix}run_event_state`
 stores replay bounds/completeness, and `{prefix}run_event_usage` maintains
 global logical accounting. JSON and SQLite do not implement these tables and
 keep process-local run replay.
@@ -508,6 +512,19 @@ ORDER BY started_at DESC;
 CREATE INDEX idx_runs_tags ON runs USING GIN (tags);
 CREATE INDEX idx_runs_task_results ON runs USING GIN (task_results);
 ```
+
+### Container state
+
+Both image recipes select JSON and put server state under `/data/state`, so
+you can mount `/flows` read-only. Mount a writable volume at `/data` to keep
+records across container replacement. To retain JSON records from a writable
+`/flows/.ironcrew` on an older image, stop the old server and copy that state
+into `/data/state` before starting the new one. An explicit
+`IRONCREW_STORE_PATH` takes precedence for SQLite. If an older image used
+SQLite at `/flows/.ironcrew/ironcrew.db`, stop the old server, copy its state
+directory to the writable volume, and set `IRONCREW_STORE_PATH` to the copied
+database file.
+PostgreSQL uses `DATABASE_URL`.
 
 ### Docker with PostgreSQL
 

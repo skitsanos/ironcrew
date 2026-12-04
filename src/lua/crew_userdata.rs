@@ -26,7 +26,7 @@ use super::subflow::{SubflowContext, SubflowDepth, invoke_subflow};
 mod output;
 mod run_lifecycle;
 mod usage;
-pub(crate) use run_lifecycle::ApiRunLifecycle;
+pub(crate) use run_lifecycle::{ApiRunLifecycle, UnkeyedProvisionalIntent};
 
 // ---------------------------------------------------------------------------
 // LuaCrew — Lua userdata wrapping a Crew + Runtime
@@ -780,10 +780,6 @@ impl UserData for LuaCrew {
                 .unwrap_or("")
                 .to_string();
 
-            // Pre-assigned run_id from the API handler (via app_data) takes precedence.
-            let pre_assigned_run_id: Option<String> =
-                lua.app_data_ref::<String>().map(|r| r.clone());
-
             // Tags from CLI --tag flags or API input
             let tags: Vec<String> = lua
                 .app_data_ref::<Vec<String>>()
@@ -797,18 +793,21 @@ impl UserData for LuaCrew {
                 .await
                 .map_err(mlua::Error::external)?;
 
-            let run_id = store
-                .save_run_intent(crate::engine::run_history::RunIntent {
-                    suggested_id: pre_assigned_run_id,
+            let run_id = run_lifecycle::save_intent(
+                &lua,
+                store.as_ref(),
+                crate::engine::run_history::RunIntent {
+                    suggested_id: None,
                     flow_name: flow_name_for_intent,
                     flow: flow_slug,
                     started_at: crate::utils::timestamp::to_rfc3339(run_start),
                     agent_count: agent_count_for_intent,
                     task_count: task_count_for_intent,
                     tags: tags.clone(),
-                })
-                .await
-                .map_err(mlua::Error::external)?;
+                },
+            )
+            .await
+            .map_err(mlua::Error::external)?;
             lua.globals()
                 .set("__ironcrew_last_run_id", run_id.clone())?;
 

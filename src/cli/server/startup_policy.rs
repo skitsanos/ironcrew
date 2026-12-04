@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use super::*;
 
 pub(super) const MAX_SHUTDOWN_TIMEOUT_SECS: u64 = 300;
@@ -75,6 +77,16 @@ pub(super) fn unauthenticated_public_bind_allowed() -> Result<bool> {
         Ok(_) | Err(std::env::VarError::NotUnicode(_)) => Err(IronCrewError::Validation(
             "IRONCREW_ALLOW_UNAUTHENTICATED must be one of: 1, true, 0, false".into(),
         )),
+    }
+}
+
+pub(super) fn state_dir(flows_dir: &Path) -> Result<PathBuf> {
+    match std::env::var_os("IRONCREW_STATE_DIR") {
+        Some(path) if path.is_empty() => Err(IronCrewError::Validation(
+            "IRONCREW_STATE_DIR must be a non-empty path".into(),
+        )),
+        Some(path) => Ok(PathBuf::from(path)),
+        None => Ok(flows_dir.join(".ironcrew")),
     }
 }
 

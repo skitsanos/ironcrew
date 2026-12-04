@@ -15,13 +15,13 @@ use crate::engine::human_input::{HumanInputAnswerOutcome, HumanInputListOutcome}
 use crate::engine::idempotency::{
     IdempotencyClaim, IdempotencyClaimOutcome, IdempotencyCompletion, IdempotencyLookup,
     IdempotencyQuotaResource, IdempotencyQuotaScope, IdempotencyRecord, PrincipalId, RUN_OPERATION,
-    RunCancellationRequest, RunFenceHeartbeat, RunIntentSignal,
+    RunCancellationRequest, RunFenceHeartbeat,
 };
 use crate::engine::input_bridge::{AnswerError, validate_http_answer_size};
 use crate::engine::run_events::{
     EventJournalScope, RunEventCursor, RunEventCursorError, RunEventPage,
 };
-use crate::engine::run_history::{RunCompletion, RunIntent, RunStatus, RunTransition};
+use crate::engine::run_history::{RunCompletion, RunStatus, RunTransition};
 use crate::engine::store::create_store;
 use crate::{lua::source::load_text, utils::error::IronCrewError};
 
@@ -932,10 +932,13 @@ struct RunWorkResult {
     usage: crate::usage::UsageSnapshot,
 }
 
+mod run_intent;
+use run_intent::RunIntentPublication;
+
 struct RunExecutionContext {
     shared_store: Option<Arc<dyn crate::engine::store::StateStore>>,
     input_bridge: Option<Arc<crate::engine::input_bridge::InputBridge>>,
-    run_intent_signal: Option<RunIntentSignal>,
+    run_intent_publication: Option<RunIntentPublication>,
     api_lifecycle: crate::lua::crew_userdata::ApiRunLifecycle,
     usage_tracker: crate::usage::UsageTracker,
 }
@@ -1286,18 +1289,10 @@ pub async fn run_flow(
     let bridge_for_monitor = input_bridge.clone();
     let lifecycle_for_work = api_lifecycle.clone();
     let lifecycle_for_monitor = api_lifecycle;
-    let (run_intent_signal, mut run_intent_ready) =
-        if let Some(attempt) = idempotency_attempt.as_ref() {
-            let (signal, receiver) = RunIntentSignal::channel(
-                attempt.key_hash.clone(),
-                attempt.principal_id.clone(),
-                attempt.request_fingerprint.clone(),
-                attempt.attempt_id.clone(),
-            );
-            (Some(signal), Some(receiver))
-        } else {
-            (None, None)
-        };
+    let (run_intent_publication, mut run_intent_ready) = RunIntentPublication::channel(
+        idempotency_attempt.as_ref(),
+        state.store.event_journal_scope(),
+    );
     let (worker_start_tx, worker_start_rx) = if run_heartbeat.is_some() {
         let (start_tx, start_rx) = tokio::sync::oneshot::channel();
         (Some(start_tx), Some(start_rx))
@@ -1339,7 +1334,7 @@ pub async fn run_flow(
                     RunExecutionContext {
                         shared_store: Some(store_for_work),
                         input_bridge: Some(bridge_for_work),
-                        run_intent_signal,
+                        run_intent_publication,
                         api_lifecycle: lifecycle_for_work,
                         usage_tracker: usage_for_work,
                     },
@@ -1757,9 +1752,8 @@ pub async fn run_flow(
         state_clone.active_runs.write().await.remove(&run_id_clone);
     });
 
-    // A claimed row deliberately contains the eventual response but is not
-    // replayable. Wait until `crew:run()` has persisted the matching run
-    // intent and advanced the claim to `running` before acknowledging it.
+    // Shared journals require a durable run before acknowledging its id.
+    // Keyed runs also require their idempotency claim to be replayable.
     // The monitor owns execution, admission, and finalization, so dropping
     // this client connection cannot orphan the task while we wait.
     if let Some(ready) = run_intent_ready.as_mut()
@@ -1767,8 +1761,12 @@ pub async fn run_flow(
     {
         return Err(error_response(
             StatusCode::SERVICE_UNAVAILABLE,
-            "Run failed before its acceptance could be persisted; retry with the same Idempotency-Key"
-                .into(),
+            if idempotency_attempt.is_some() {
+                "Run failed before its acceptance could be persisted; retry with the same Idempotency-Key"
+            } else {
+                "Run failed before its acceptance could be persisted"
+            }
+            .into(),
         ));
     }
 
@@ -1790,65 +1788,19 @@ async fn execute_crew_from_path_with_events(
     let RunExecutionContext {
         shared_store,
         input_bridge,
-        run_intent_signal,
+        run_intent_publication,
         api_lifecycle,
         usage_tracker,
     } = context;
 
-    // A Lua entrypoint may perform asynchronous setup (including
-    // `ask_human`) before it reaches `crew:run()`. For keyed HTTP work, create
-    // the provisional run intent first so neither the initial 200 nor a replay
-    // can ever reference a run that is still only process-local.
-    if let Some(signal) = run_intent_signal.as_ref() {
-        let store = shared_store.as_ref().ok_or_else(|| {
-            IronCrewError::Validation(
-                "A keyed HTTP run requires the server's shared state store".into(),
-            )
-        })?;
-        let flow_slug = flow_path
-            .file_name()
-            .and_then(|segment| segment.to_str())
-            .unwrap_or("")
-            .to_string();
-        let started_at = crate::utils::timestamp::now_rfc3339();
-        store
-            .save_run_intent(RunIntent {
-                suggested_id: Some(run_id.to_string()),
-                flow_name: flow_slug.clone(),
-                flow: flow_slug,
-                started_at: started_at.clone(),
-                agent_count: 0,
-                task_count: 0,
-                tags: validate_run_tags(input)?,
-            })
-            .await?;
-
-        let (principal_id, key_hash, request_fingerprint) = signal.lookup_identity();
-        let lookup = store
-            .lookup_idempotency_for_principal(
-                principal_id,
-                key_hash,
-                request_fingerprint,
-                &started_at,
-            )
-            .await
-            .inspect_err(|error| {
-                crate::metrics::record_store_error(
-                    crate::metrics::StoreOperation::Idempotency,
-                    error,
-                );
-            })?;
-        match lookup {
-            IdempotencyLookup::Replay(record) if signal.matches_running(&record, run_id) => {
-                signal.notify();
-            }
-            _ => {
-                return Err(IronCrewError::Conflict(
-                    "Run idempotency claim was not linked to its durable run intent".into(),
-                ));
-            }
+    let unkeyed_intent = match run_intent_publication {
+        Some(publication) => {
+            publication
+                .publish(shared_store.as_deref(), flow_path, run_id, input)
+                .await?
         }
-    }
+        None => None,
+    };
 
     let (loader, lua, _runtime, script) = load_http_crew_runtime(flow_path.to_path_buf()).await?;
 
@@ -1858,6 +1810,9 @@ async fn execute_crew_from_path_with_events(
     // remains in-flight. The API monitor performs the terminal write after
     // this worker returns.
     lua.set_app_data(api_lifecycle.clone());
+    if let Some(intent) = unkeyed_intent {
+        lua.set_app_data(intent);
+    }
     lua.set_app_data(usage_tracker.clone());
 
     // Store the eventbus in a Lua global so LuaCrew::run() can pick it up

@@ -29,6 +29,8 @@ COPY --from=builder --chmod=0755 /app/target/release/ironcrew /usr/local/bin/iro
 
 ENV HOME=/tmp \
     IRONCREW_HOST=0.0.0.0 \
+    IRONCREW_STORE=json \
+    IRONCREW_STATE_DIR=/data/state \
     IRONCREW_FILE_WRITE_ROOT=/data/outputs \
     IRONCREW_MCP_ALLOWED_COMMANDS=__disabled__ \
     IRONCREW_MCP_ALLOWED_HTTP_HOSTS=__disabled__ \
