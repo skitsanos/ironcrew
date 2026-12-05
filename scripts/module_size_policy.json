@@ -24,7 +24,7 @@
     },
     {
       "path": "src/api/handlers.rs",
-      "max_lines": 3539,
+      "max_lines": 3535,
       "rationale": "IC-011 baseline, ratcheted by IC-029 flow-inspection extraction: run HTTP handlers still combine readiness, idempotent execution, terminal persistence, cancellation, HITL, history, and run SSE coordination; extract route families before adding endpoints. IC-031/IC-034: run-store lookups distinguish missing from unavailable, and 5xx bodies are sanitized. IC-047: admission and lifecycle helpers extracted; ceiling ratcheted."
     },
     {

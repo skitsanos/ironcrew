@@ -65,6 +65,10 @@ record, including requests without an `Idempotency-Key`. You can open the
 returned `events_url` as soon as the request returns. The JSON request body
 (if any) is injected as a global `input` table in Lua.
 
+The run covers the whole Lua entrypoint. An uncaught Lua error after
+`crew:run()` marks the run as failed in SSE and stored history. Completed
+task results and accounted usage remain in the run record.
+
 ```bash
 curl -X POST http://localhost:3000/flows/research-crew/run \
   -H "Content-Type: application/json" \
@@ -137,7 +141,7 @@ be exactly `sha256:` followed by 64 lowercase hexadecimal characters.
 
 ```json
 {
-  "version": "5.0.1",
+  "version": "5.0.2",
   "instance_id": "replica-a",
   "process_start_id": "9b0d1822-c5e8-4bf1-8b78-8133f9287710",
   "deployment": {
@@ -1172,7 +1176,7 @@ curl http://localhost:3000/health
 ```json
 {
   "status": "ok",
-  "version": "5.0.1"
+  "version": "5.0.2"
 }
 ```
 
@@ -1187,7 +1191,7 @@ lifecycle withdrawal, readiness returns `503` with the exact current phase:
   "status": "not_ready",
   "component": "lifecycle",
   "lifecycle_state": "draining",
-  "version": "5.0.1"
+  "version": "5.0.2"
 }
 ```
 
