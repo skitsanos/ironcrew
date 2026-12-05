@@ -1860,9 +1860,10 @@ async fn execute_crew_from_path_with_events(
     };
 
     usage_tracker.budget().check()?;
-    // Even if post-run Lua code failed (e.g., json_parse on skipped output),
-    // the crew may have completed successfully. Prefer its staged completion,
-    // preserving the historical behavior where that crew outcome wins.
+    // The monitor retains staged task results and usage when the entrypoint fails.
+    if let Some(err) = exec_err {
+        return Err(IronCrewError::Lua(err));
+    }
     let staged_completion = api_lifecycle.completion_summary().await;
     let run_id: Option<String> = lua.globals().get("__ironcrew_last_run_id").ok();
 
@@ -1895,11 +1896,6 @@ async fn execute_crew_from_path_with_events(
             duration_ms,
             usage,
         });
-    }
-
-    // No run record found — if the Lua script failed, propagate the error
-    if let Some(err) = exec_err {
-        return Err(IronCrewError::Lua(err));
     }
 
     Ok(RunWorkResult {

@@ -65,6 +65,10 @@ record, including requests without an `Idempotency-Key`. You can open the
 returned `events_url` as soon as the request returns. The JSON request body
 (if any) is injected as a global `input` table in Lua.
 
+The run covers the whole Lua entrypoint. An uncaught Lua error after
+`crew:run()` marks the run as failed in SSE and stored history. Completed
+task results and accounted usage remain in the run record.
+
 ```bash
 curl -X POST http://localhost:3000/flows/research-crew/run \
   -H "Content-Type: application/json" \
