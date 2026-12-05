@@ -15,7 +15,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   BASE_IMAGE_REFERENCE: cgr.dev/chainguard/wolfi-base
-  BASE_IMAGE_INDEX_DIGEST: sha256:37b0731176b66bf79b928f00b7f0c650d18c633a862ac6b131eef58d2072e709
+  BASE_IMAGE_INDEX_DIGEST: sha256:cc7d4006ee760d035bbfb8475cabbed324d2ee400bfce8972742a318608d31fd
 
 jobs:
   guard:
