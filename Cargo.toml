@@ -23,8 +23,8 @@ strip = true
 mlua = { version = "0.12.3", features = ["lua54", "async", "send", "serialize", "vendored"] }
 tokio = { version = "1.54.1", features = ["full"] }
 reqwest = { version = "0.13.5", features = ["json", "stream"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 clap = { version = "4.6.10", features = ["derive"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
@@ -39,20 +39,20 @@ url = "2.5.9"
 sha2 = "0.11.3"
 md-5 = "0.11"
 tera = "2.4.0"
-jsonschema = { version = "0.64.1", default-features = false }
+jsonschema = { version = "0.65.0", default-features = false }
 glob = "0.3.4"
 regex = "1.13.2"
 futures = "0.3.34"
 async-stream = "0.3.6"
 axum = "0.8.9"
-hyper = { version = "1.13.0", features = ["server", "http1", "http2"] }
-hyper-util = { version = "0.1.21", features = ["server-auto", "service", "tokio"] }
+hyper = { version = "1.13.1", features = ["server", "http1", "http2"] }
+hyper-util = { version = "0.1.22", features = ["server-auto", "service", "tokio"] }
 tower = { version = "0.5.3", features = ["util"] }
-rusqlite = { version = "0.43.0", features = ["bundled"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres"], optional = true }
 sqlx-postgres = { version = "0.9.1", default-features = false, features = ["json"], optional = true }
 tower-http = { version = "0.7.1", features = ["cors"] }
-rmcp = { version = "3.12.1", optional = true, default-features = false, features = ["client", "transport-streamable-http-client-reqwest", "tower"] }
+rmcp = { version = "3.13.0", optional = true, default-features = false, features = ["client", "transport-streamable-http-client-reqwest", "tower"] }
 sse-stream = { version = "0.2.6", optional = true }
 ring = "0.17.14"
 zeroize = "1.9.2"

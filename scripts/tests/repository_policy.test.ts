@@ -23,7 +23,7 @@ const trustedReleaseActions = new Set([
   "docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550",
   "docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069",
   "docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1",
-  "dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc",
+  "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
   "sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab",
   "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0",
 ]);
@@ -318,7 +318,7 @@ describe("repository integration policy", () => {
     expect(commands).toContain("cargo test --doc");
     expect(
       source.match(
-        /dtolnay\/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc/g,
+        /dtolnay\/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31/g,
       ),
     ).toHaveLength(8);
     expect(manifest).toContain('rust-version = "1.100.1"');
@@ -330,7 +330,7 @@ describe("repository integration policy", () => {
       /^FROM rust:1\.100\.1-bookworm(@sha256:[0-9a-f]{64})? AS builder$/m,
     );
     expect(release).toContain(
-      "dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # 1.100.1",
+      "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # 1.100.1",
     );
     expect(release).toContain(
       "anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4",
@@ -344,7 +344,7 @@ describe("repository integration policy", () => {
         .filter((step) => step.uses?.startsWith("dtolnay/rust-toolchain@"));
       expect(rustSteps).toHaveLength(count);
       for (const step of rustSteps) {
-        expect(step.uses).toBe("dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc");
+        expect(step.uses).toBe("dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31");
         expect(step.with?.toolchain).toBe("1.100.1");
       }
     }
