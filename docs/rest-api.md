@@ -141,7 +141,7 @@ be exactly `sha256:` followed by 64 lowercase hexadecimal characters.
 
 ```json
 {
-  "version": "5.0.2",
+  "version": "5.0.3",
   "instance_id": "replica-a",
   "process_start_id": "9b0d1822-c5e8-4bf1-8b78-8133f9287710",
   "deployment": {
@@ -1176,7 +1176,7 @@ curl http://localhost:3000/health
 ```json
 {
   "status": "ok",
-  "version": "5.0.2"
+  "version": "5.0.3"
 }
 ```
 
@@ -1191,7 +1191,7 @@ lifecycle withdrawal, readiness returns `503` with the exact current phase:
   "status": "not_ready",
   "component": "lifecycle",
   "lifecycle_state": "draining",
-  "version": "5.0.2"
+  "version": "5.0.3"
 }
 ```
 
