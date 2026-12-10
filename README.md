@@ -4,8 +4,8 @@
 
 Works with OpenAI (Chat Completions + Responses API), Anthropic Claude (native), Google Gemini, Groq, Kimi K3.1 Pro, DeepSeek, xAI/Grok, Ollama, and any OpenAI-compatible API. Supports reasoning/thinking capture across providers. No Python, no Node.js, no Docker required — just one binary and your Lua scripts.
 
-IronCrew **5.0.3** updates Serde and Serde JSON to address dependency advisories.
-Read the [release and upgrade notes](docs/releases/v5.0.3.md) before upgrading.
+IronCrew **5.0.4** refreshes the runtime base of the published Linux container.
+Read the [release and upgrade notes](docs/releases/v5.0.4.md) before upgrading.
 
 Standard releases publish signed GitHub assets and promote the same OCI image
 to Docker Hub's versioned tag and `latest` through the protected workflow.
