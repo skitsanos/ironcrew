@@ -21,7 +21,7 @@ strip = true
 
 [dependencies]
 mlua = { version = "0.12.3", features = ["lua54", "async", "send", "serialize", "vendored"] }
-tokio = { version = "1.54.1", features = ["full"] }
+tokio = { version = "1.54.2", features = ["full"] }
 reqwest = { version = "0.13.5", features = ["json", "stream"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
@@ -73,7 +73,7 @@ mcp = ["dep:rmcp", "dep:sse-stream"]
 [dev-dependencies]
 tempfile = "=3.27.0"
 portable-pty = "=0.9.0"
-tokio = { version = "=1.54.1", features = ["test-util"] }
+tokio = { version = "=1.54.2", features = ["test-util"] }
 # Used by the `postgres`-gated integration tests (`postgres_store_test`,
 # `multi_replica_http_test`, `two_process_replica_acceptance` and its phase
 # modules) for setup/teardown against a live database. Those tests are skipped
