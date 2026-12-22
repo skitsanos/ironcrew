@@ -15,12 +15,13 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   BASE_IMAGE_REFERENCE: cgr.dev/chainguard/wolfi-base
-  BASE_IMAGE_INDEX_DIGEST: sha256:1fd3cdb8fe2043bea347fdd4be67e8191a5c4004a1325266c61ecf1ca2dc91fa
+  BASE_IMAGE_INDEX_DIGEST: sha256:2784fca8e78c1f0625487a63bc01b0c86c5fe66c1f3f67ed6bbed48aa6f16200
 
 jobs:
   guard:
     name: Authorize release from trusted main
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     outputs:
@@ -94,6 +95,7 @@ jobs:
     needs: guard
     if: needs.guard.outputs.mode == 'publish'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     permissions:
       contents: read
     strategy:
@@ -130,10 +132,7 @@ jobs:
           toolchain: "1.100.1"
           targets: ${{ matrix.target }}
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: ${{ matrix.target }}
-
+      # No build cache here: published binaries are compiled from source only.
       - name: Install cross-compilation tools
         if: matrix.target == 'aarch64-unknown-linux-gnu'
         run: |
@@ -168,6 +167,7 @@ jobs:
     needs: [guard, build]
     if: needs.guard.outputs.mode == 'publish' && needs.build.result == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     env:
@@ -297,6 +297,7 @@ jobs:
     needs: guard
     if: needs.guard.outputs.mode == 'validate'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment: release
     permissions:
       contents: read
@@ -320,6 +321,7 @@ jobs:
       needs.build.result == 'success' &&
       needs.image.result == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: release
     permissions:
       contents: write

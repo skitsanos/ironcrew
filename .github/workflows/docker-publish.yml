@@ -23,6 +23,7 @@ jobs:
   guard:
     name: Authorize promotion from trusted main
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     outputs:
@@ -67,6 +68,7 @@ jobs:
     needs: guard
     if: needs.guard.outputs.mode == 'validate'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment: release
     permissions:
       contents: read

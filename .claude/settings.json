@@ -1,5 +1,14 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.local)",
+      "Read(**/.env.*.local)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {
@@ -20,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "printf '%s\n' 'Reminder: answer in English.' 'For Rust changes, finish by running cargo fmt --all --check, cargo clippy --all-targets -- -D warnings, and cargo test --all.' 'Do not edit protected files such as .env, .env.*, secrets/, or .git/ directly.'"
+            "command": "printf '%s\n' 'Reminder: answer in English.' 'For Rust changes, finish by running cargo fmt --all --check, cargo clippy --all-targets -- -D warnings, and cargo test --all-targets.' 'Do not edit protected files such as .env, .env.*, *.pem, *.key, secrets/, or .git/ directly.'"
           }
         ]
       }

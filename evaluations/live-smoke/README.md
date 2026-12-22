@@ -101,28 +101,27 @@ It is not PostgreSQL, multi-replica, failover, endurance, Railway or OpenShift
 evidence. Those retain their separate acceptance gates. All test directories
 and child processes are cleaned up; user histories and databases are untouched.
 
-## Protected nightly option — inactive by default
+## Protected manual dispatch — inactive by default
 
-`.github/workflows/live-smoke.yml` offers an owner-only manual dispatch and an
-optional **03:17 UTC nightly** run, from the repository's default branch only.
-There is no PR trigger, arbitrary ref, model or command input. Before enabling:
+`.github/workflows/live-smoke.yml` offers an owner-only manual dispatch from the
+repository's default branch only. There is no schedule, PR trigger, arbitrary
+ref, model or command input. Before enabling:
 
-1. Skitsanos approves this exact model/envelope/cadence/credential environment.
+1. Skitsanos approves this exact model/envelope/credential environment.
 2. Configure the `live-provider-smoke` GitHub environment with the existing
    approved key as `OPENAI_API_KEY`, default-branch-only deployment restrictions
-   and skitsanos as the required reviewer (or explicitly approve unattended
-   environment access). Never store the key as a repository variable.
-3. Set repository variable `IRONCREW_LIVE_SMOKE_APPROVED=true` for manual access;
-   additionally set `IRONCREW_LIVE_SMOKE_NIGHTLY=true` for the schedule.
+   and skitsanos as the required reviewer. Never store the key as a repository
+   variable.
+3. Set repository variable `IRONCREW_LIVE_SMOKE_APPROVED=true`.
 
-Neither variable nor environment secret is provisioned by this change. Removing
-either approval flag disables its corresponding execution path. The key is
+The repository provisions neither the variable nor the environment secret.
+Removing the approval variable disables the workflow. The key is
 injected only into the live step after offline validation, never during builds
 or fork tests. Jobs are serialized, have a 15-minute workflow timeout, and upload
 only the sanitized JSON receipt with seven-day artifact retention.
 
 Regular CI and the local pre-push gate always run the offline harness tests.
-They do not activate paid or scheduled calls. Platform CI remains necessary
+They do not activate paid calls. Platform CI remains necessary
 before integration; a local receipt alone is not deployment evidence.
 
 ## Retained local acceptance

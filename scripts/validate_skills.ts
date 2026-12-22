@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 
+import { lstat, readdir, readlink } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 type YamlMap = Record<string, unknown>;
@@ -117,6 +118,48 @@ async function validateInterface(skillPath: string, name: string): Promise<void>
   }
 }
 
+async function linkTarget(path: string): Promise<string | undefined> {
+  const entry = await lstat(path).catch(() => undefined);
+  return entry?.isSymbolicLink() ? await readlink(path) : undefined;
+}
+
+// Claude Code only reads .claude/skills. Shared skills are linked there, never
+// copied, so the two locations cannot drift apart.
+export async function claudeSkillErrors(root: string): Promise<string[]> {
+  const found: string[] = [];
+  const shared = new Set<string>();
+  for await (const path of skillGlob.scan({ cwd: root, dot: true, onlyFiles: true })) {
+    shared.add(basename(dirname(path)));
+  }
+  for (const name of [...shared].sort()) {
+    const expected = `../../.agents/skills/${name}`;
+    if (await linkTarget(join(root, ".claude/skills", name)) !== expected) {
+      found.push(`.claude/skills/${name}: must be a symlink to ${expected}`);
+    }
+  }
+
+  for (const name of (await readdir(join(root, ".claude/skills"))).sort()) {
+    if (shared.has(name) || name.startsWith(".")) continue;
+    if (await linkTarget(join(root, ".claude/skills", name)) !== undefined) {
+      found.push(`.claude/skills/${name}: links to no skill in .agents/skills`);
+      continue;
+    }
+    const path = `.claude/skills/${name}/SKILL.md`;
+    const source = await Bun.file(join(root, path)).text().catch(() => "");
+    const frontmatter = source.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/)?.[1];
+    // Claude-only skills may use Claude Code's additional frontmatter fields.
+    const metadata = frontmatter === undefined ? undefined : parseYaml(frontmatter, path);
+    if (!metadata) {
+      found.push(`${path}: expected YAML frontmatter`);
+    } else if (metadata.name !== name) {
+      found.push(`${path}: name '${metadata.name}' must match directory '${name}'`);
+    } else if (!nonEmptyString(metadata.description)) {
+      found.push(`${path}: description must be a non-empty string`);
+    }
+  }
+  return found;
+}
+
 async function main(): Promise<void> {
   const paths: string[] = [];
   for await (const path of skillGlob.scan({ cwd: repository, dot: true, onlyFiles: true })) {
@@ -131,6 +174,7 @@ async function main(): Promise<void> {
   }
 
   if (count === 0) errors.push("no repository skills found under .agents/skills");
+  errors.push(...await claudeSkillErrors(repository));
 
   if (errors.length > 0) {
     for (const error of errors) console.error(`skill validation: ${error}`);
