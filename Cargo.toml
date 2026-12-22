@@ -21,13 +21,13 @@ strip = true
 
 [dependencies]
 mlua = { version = "0.12.3", features = ["lua54", "async", "send", "serialize", "vendored"] }
-tokio = { version = "1.54.1", features = ["full"] }
+tokio = { version = "1.55.0", features = ["full"] }
 reqwest = { version = "0.13.5", features = ["json", "stream"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 clap = { version = "4.6.10", features = ["derive"] }
-tracing = "0.1.44"
-tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "fmt"] }
 scraper = "0.29.0"
 dotenvy = "0.15.7"
 uuid = { version = "1.29.3", features = ["v4"] }
@@ -39,7 +39,7 @@ url = "2.5.9"
 sha2 = "0.11.3"
 md-5 = "0.11"
 tera = "2.4.0"
-jsonschema = { version = "0.65.0", default-features = false }
+jsonschema = { version = "0.67.0", default-features = false }
 glob = "0.3.4"
 regex = "1.13.2"
 futures = "0.3.34"
@@ -52,7 +52,7 @@ rusqlite = { version = "0.44.0", features = ["bundled"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres"], optional = true }
 sqlx-postgres = { version = "0.9.1", default-features = false, features = ["json"], optional = true }
 tower-http = { version = "0.7.1", features = ["cors"] }
-rmcp = { version = "3.13.0", optional = true, default-features = false, features = ["client", "transport-streamable-http-client-reqwest", "tower"] }
+rmcp = { version = "3.16.0", optional = true, default-features = false, features = ["client", "transport-streamable-http-client-reqwest", "tower"] }
 sse-stream = { version = "0.2.6", optional = true }
 ring = "0.17.14"
 zeroize = "1.9.2"
@@ -73,7 +73,7 @@ mcp = ["dep:rmcp", "dep:sse-stream"]
 [dev-dependencies]
 tempfile = "=3.27.0"
 portable-pty = "=0.9.0"
-tokio = { version = "=1.54.1", features = ["test-util"] }
+tokio = { version = "=1.55.0", features = ["test-util"] }
 # Used by the `postgres`-gated integration tests (`postgres_store_test`,
 # `multi_replica_http_test`, `two_process_replica_acceptance` and its phase
 # modules) for setup/teardown against a live database. Those tests are skipped
