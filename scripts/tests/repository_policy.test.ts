@@ -25,7 +25,6 @@ const trustedReleaseActions = new Set([
   "docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1",
   "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31",
   "sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab",
-  "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0",
 ]);
 
 describe("repository integration policy", () => {
@@ -337,7 +336,12 @@ describe("repository integration policy", () => {
     );
 
     const liveSmoke = await Bun.file(join(repository, ".github/workflows/live-smoke.yml")).text();
-    for (const [yaml, count] of [[source, 8], [release, 1], [liveSmoke, 1]] as const) {
+    const weeklyAudit = await Bun.file(
+      join(repository, ".github/workflows/security-audit.yml"),
+    ).text();
+    for (const [yaml, count] of [
+      [source, 8], [release, 1], [liveSmoke, 1], [weeklyAudit, 1],
+    ] as const) {
       const { jobs } = Bun.YAML.parse(yaml) as RustWorkflow;
       const rustSteps = Object.values(jobs)
         .flatMap((job) => job.steps)
@@ -1103,19 +1107,19 @@ describe("repository integration policy", () => {
     expect(commands).not.toContain("{{.DEV_IMAGE}}:latest");
   });
 
-  test("live provider smoke is opt-in, trusted-branch-only and secret-minimal", async () => {
+  test("live provider smoke is owner-dispatched, trusted-branch-only and secret-minimal", async () => {
     const source = await Bun.file(join(repository, ".github/workflows/live-smoke.yml")).text();
     const workflow = Bun.YAML.parse(source) as {
       on: Record<string, unknown>;
       permissions: Record<string, string>;
       jobs: { smoke: { if: string; environment: string; steps: Array<Record<string, unknown>> } };
     };
-    expect(Object.keys(workflow.on).sort()).toEqual(["schedule", "workflow_dispatch"]);
+    expect(Object.keys(workflow.on)).toEqual(["workflow_dispatch"]);
+    expect(source).not.toContain("NIGHTLY");
     expect(workflow.permissions).toEqual({ contents: "read" });
     expect(workflow.jobs.smoke.if).toContain("github.event.repository.default_branch");
     expect(workflow.jobs.smoke.if).toContain("github.actor == 'skitsanos'");
     expect(workflow.jobs.smoke.if).toContain("vars.IRONCREW_LIVE_SMOKE_APPROVED == 'true'");
-    expect(workflow.jobs.smoke.if).toContain("vars.IRONCREW_LIVE_SMOKE_NIGHTLY == 'true'");
     expect(workflow.jobs.smoke.environment).toBe("live-provider-smoke");
     expect(source.match(/secrets\.OPENAI_API_KEY/g)?.length).toBe(1);
     expect(source).toContain("retention-days: 7");
@@ -1127,17 +1131,15 @@ describe("repository integration policy", () => {
   });
 
   test("release guidance preserves approval and manual publication boundaries", async () => {
-    const sources = await Promise.all([
-      Bun.file(join(repository, ".agents/skills/release-ironcrew/SKILL.md")).text(),
-      Bun.file(join(repository, ".claude/skills/release-workflow/SKILL.md")).text(),
-    ]);
-    for (const source of sources) {
-      expect(source).not.toContain("git reset --hard");
-      expect(source).not.toContain("git commit -am");
-      expect(source).not.toContain("git push --force");
-      expect(source).toContain("GITHUB_TOKEN");
-      expect(source).toContain("docker-publish.yml");
-      expect(source).toMatch(/owner may create (?:protected )?`v\*` tags/);
-    }
+    // Claude Code reads this same file through its .claude/skills symlink.
+    const source = await Bun.file(
+      join(repository, ".agents/skills/release-ironcrew/SKILL.md"),
+    ).text();
+    expect(source).not.toContain("git reset --hard");
+    expect(source).not.toContain("git commit -am");
+    expect(source).not.toContain("git push --force");
+    expect(source).toContain("GITHUB_TOKEN");
+    expect(source).toContain("docker-publish.yml");
+    expect(source).toMatch(/owner may create (?:protected )?`v\*` tags/);
   });
 });

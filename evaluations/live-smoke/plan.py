@@ -46,6 +46,6 @@ def plan(budget: str = "0.15", *, today: date | None = None) -> dict:
                     "conservative_usd_per_million_tokens": "3.00",
                     "estimated_upper_bound_usd": str(upper), "ceiling_usd": str(approval),
                     "notice": "Estimate, not an invoice; depends on provider token bounds. No hosted tools."},
-        "nightly_activation": "disabled until owner approval and protected environment setup",
+        "nightly_activation": "none; manual owner dispatch only",
         "evidence_boundary": "local compatibility, not effectiveness, replicas or deployment",
     }

@@ -2,8 +2,6 @@ name: Live provider compatibility smoke
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '17 3 * * *'
 
 permissions:
   contents: read
@@ -15,14 +13,13 @@ concurrency:
 jobs:
   smoke:
     # No PR/fork checkout, arbitrary ref, model, command or spending inputs.
-    # Both execution routes stay dormant until the owner configures protection
-    # and explicitly enables the repository/environment variables below.
+    # Dispatch stays dormant until the owner configures protection and enables
+    # the repository variable below.
     if: >-
       github.repository == 'skitsanos/ironcrew' &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
       vars.IRONCREW_LIVE_SMOKE_APPROVED == 'true' &&
-      ((github.event_name == 'schedule' && vars.IRONCREW_LIVE_SMOKE_NIGHTLY == 'true') ||
-       (github.event_name == 'workflow_dispatch' && github.actor == 'skitsanos'))
+      github.event_name == 'workflow_dispatch' && github.actor == 'skitsanos'
     environment: live-provider-smoke
     runs-on: ubuntu-latest
     timeout-minutes: 15

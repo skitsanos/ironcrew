@@ -12,7 +12,9 @@ export const postgresSuites = [
 
 type Environment = Record<string, string | undefined>;
 type Probe = (url: string) => Promise<number>;
-type Run = (command: string[], environment: Environment) => Promise<number>;
+type Label = "floor" | "latest";
+// A run without a label is the shared build, which never touches a database.
+type Run = (command: string[], environment: Environment, label?: Label) => Promise<number>;
 
 export function configuredDatabases(environment: Environment) {
   return ["IRONCREW_TEST_PG_FLOOR_URL", "IRONCREW_TEST_PG_URL"].map((key) => {
@@ -61,6 +63,23 @@ export async function probeVersion(url: string): Promise<number> {
   }
 }
 
+// Labels each complete line, so two suites can share one terminal or CI log.
+export async function prefixLines(
+  stream: ReadableStream<Uint8Array>,
+  label: string,
+  write: (line: string) => void,
+) {
+  const decoder = new TextDecoder();
+  let pending = "";
+  for await (const chunk of stream) {
+    const lines = (pending + decoder.decode(chunk, { stream: true })).split("\n");
+    pending = lines.pop() ?? "";
+    for (const line of lines) write(`[${label}] ${line}\n`);
+  }
+  pending += decoder.decode();
+  if (pending) write(`[${label}] ${pending}\n`);
+}
+
 export async function runPostgresGate(
   environment: Environment,
   floor: number,
@@ -85,14 +104,30 @@ export async function runPostgresGate(
     report(`postgres gate: ${index === 0 ? "floor" : "latest"} server ${Math.floor(version / 10000)}.${version % 10000}`);
   }
   if (checkOnly) return;
-  const command = ["cargo", "test", "--locked", "--all-features",
-    ...postgresSuites.flatMap((suite) => ["--test", suite]), "--", "--test-threads=1"];
-  for (const [index, url] of urls.entries()) {
-    const label = index === 0 ? "floor" : "latest";
-    report(`postgres gate: running all five suites on ${label}`);
-    const code = await run(command, { ...environment, IRONCREW_TEST_PG_URL: url });
-    if (code !== 0) throw new Error(`${label} PostgreSQL integration failed (exit ${code})`);
-  }
+  const build = ["cargo", "test", "--locked", "--all-features",
+    ...postgresSuites.flatMap((suite) => ["--test", suite])];
+  // Compile first so the two runs below do not contend for Cargo's build lock.
+  const { IRONCREW_TEST_PG_URL: _latest, IRONCREW_TEST_PG_FLOOR_URL: _floor, ...withoutUrls } =
+    environment;
+  const buildCode = await run([...build, "--no-run"], withoutUrls);
+  if (buildCode !== 0) throw new Error(`PostgreSQL integration build failed (exit ${buildCode})`);
+
+  // Suites stay serial within a database. The databases are separate servers,
+  // so they run together, and both finish before either result is reported.
+  report("postgres gate: running all five suites on floor and latest in parallel");
+  const failures = await Promise.all(urls.map(async (url, index) => {
+    const label: Label = index === 0 ? "floor" : "latest";
+    try {
+      const code = await run([...build, "--", "--test-threads=1"],
+        { ...environment, IRONCREW_TEST_PG_URL: url }, label);
+      if (code !== 0) return `${label} PostgreSQL integration failed (exit ${code})`;
+      report(`postgres gate: ${label} passed`);
+    } catch {
+      return `${label} PostgreSQL integration could not run`;
+    }
+  }));
+  const reported = failures.filter((failure) => failure !== undefined);
+  if (reported.length > 0) throw new Error(reported.join("; "));
 }
 
 if (import.meta.main) {
@@ -103,10 +138,21 @@ if (import.meta.main) {
     }
     const source = await Bun.file(join(repository, "src/engine/pg_runtime.rs")).text();
     const floor = Number(source.match(/MINIMUM_POSTGRES_MAJOR: u32 = (\d+);/)?.[1]);
-    await runPostgresGate(process.env, floor, probeVersion, async (command, env) => {
-      return await Bun.spawn(command, {
-        cwd: repository, env, stdout: "inherit", stderr: "inherit", stdin: "inherit",
-      }).exited;
+    await runPostgresGate(process.env, floor, probeVersion, async (command, env, label) => {
+      if (!label) {
+        return await Bun.spawn(command, {
+          cwd: repository, env, stdout: "inherit", stderr: "inherit", stdin: "ignore",
+        }).exited;
+      }
+      const child = Bun.spawn(command, {
+        cwd: repository, env, stdout: "pipe", stderr: "pipe", stdin: "ignore",
+      });
+      const [code] = await Promise.all([
+        child.exited,
+        prefixLines(child.stdout, label, (line) => process.stdout.write(line)),
+        prefixLines(child.stderr, label, (line) => process.stderr.write(line)),
+      ]);
+      return code;
     }, args[0] === "--check-only");
   } catch (error) {
     console.error(`postgres gate: ${error instanceof Error ? error.message : "gate failed"}`);
