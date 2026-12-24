@@ -19,10 +19,14 @@ env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -Dwarnings
 
+# Only pushes to develop and main save Rust caches. A cache saved by a pull
+# request is invisible to other branches and evicts the shared ones.
+
 jobs:
   repository-policy:
     name: Repository policy
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       IRONCREW_POLICY_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
     steps:
@@ -51,6 +55,7 @@ jobs:
   rust-default:
     name: Format, Clippy, and tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # 1.100.1
@@ -58,6 +63,8 @@ jobs:
           toolchain: "1.100.1"
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.event_name == 'push' }}
       - run: cargo fmt --all -- --check
       - run: cargo build --no-default-features
       - run: cargo clippy --no-default-features --bin ironcrew -- -D warnings
@@ -68,6 +75,7 @@ jobs:
   audit:
     name: Security Audit
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # 1.100.1
@@ -76,6 +84,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           cache-targets: false
+          save-if: ${{ github.event_name == 'push' }}
       - name: Install cargo-audit
         run: cargo install cargo-audit --version 0.23.0 --locked
       - name: Audit dependencies
@@ -84,17 +93,21 @@ jobs:
   test-macos:
     name: Tests (macOS)
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # 1.100.1
         with:
           toolchain: "1.100.1"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.event_name == 'push' }}
       - run: cargo test --all-targets
 
   postgres-integration:
     name: PostgreSQL integration
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       # Both ends of the support window run inside this one job so the
       # ruleset's required check name stays "PostgreSQL integration".
@@ -135,6 +148,8 @@ jobs:
         with:
           toolchain: "1.100.1"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.event_name == 'push' }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
@@ -179,35 +194,47 @@ jobs:
   windows-check:
     name: Windows compile check
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # 1.100.1
         with:
           toolchain: "1.100.1"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.event_name == 'push' }}
       - run: cargo check --all-targets
 
   lua-examples:
     name: Lua examples
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # 1.100.1
         with:
           toolchain: "1.100.1"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: debug-binary
+          save-if: ${{ github.event_name == 'push' }}
       - run: cargo build --locked --bin ironcrew
       - run: ./scripts/check-lua-examples.sh
 
   crew-effectiveness-contract:
     name: Crew effectiveness contract
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # 1.100.1
         with:
           toolchain: "1.100.1"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Lua examples builds the same binary and is the only writer.
+          shared-key: debug-binary
+          save-if: false
       - run: cargo build --locked --bin ironcrew
       - name: Test evaluator and orchestration contract
         run: |
@@ -226,12 +253,15 @@ jobs:
   release-build:
     name: Release Build
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # 1.100.1
         with:
           toolchain: "1.100.1"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.event_name == 'push' }}
       - run: cargo build --release --locked
       - name: Binary size
         run: ls -lh target/release/ironcrew

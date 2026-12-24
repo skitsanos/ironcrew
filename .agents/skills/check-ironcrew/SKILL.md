@@ -61,7 +61,8 @@ reconcile files only when the user also asks for changes.
 - The complete pre-push gate requires both `IRONCREW_TEST_PG_FLOOR_URL` for a
   disposable `postgres:18` database and `IRONCREW_TEST_PG_URL` for disposable
   `postgres:latest`. The shared runner checks both connections before any
-  destructive tests and runs all five suites serially on each database.
+  destructive tests and runs all five suites serially on each database, with
+  the two databases in parallel.
   Missing URLs or incorrect versions fail the gate instead of skipping it.
   The earlier all-target Rust pass has the database URLs removed so destructive
   PostgreSQL fixtures cannot also run concurrently outside the serial gate.
@@ -136,11 +137,13 @@ test URLs must be supplied explicitly to the process:
 bun --no-env-file run scripts/check-postgres.ts
 ```
 
-The runner validates both connections before launching the floor suite, then
-runs `postgres_store_test`, `usage_storage_test`, `app_db_pg_test`,
+The runner validates both connections, builds the suites once without database
+URLs, then runs `postgres_store_test`, `usage_storage_test`, `app_db_pg_test`,
 `multi_replica_http_test`, and `two_process_replica_acceptance_test` with
-`--locked --all-features -- --test-threads=1` against floor and latest in that
-order. Any failure stops the gate. Use `--check-only` for read-only admission;
+`--locked --all-features -- --test-threads=1` against floor and latest at the
+same time. The two URLs must therefore name separate servers. Output lines are
+prefixed `[floor]` or `[latest]`. Both runs finish before the gate reports, and
+a failure in either fails the gate. Use `--check-only` for read-only admission;
 it is not integration-test evidence.
 
 Run the short provider-free replica soak when replica lifecycle, routing,

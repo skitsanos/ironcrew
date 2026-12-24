@@ -4,8 +4,8 @@
 
 Works with OpenAI (Chat Completions + Responses API), Anthropic Claude (native), Google Gemini, Groq, Kimi K3.1 Pro, DeepSeek, xAI/Grok, Ollama, and any OpenAI-compatible API. Supports reasoning/thinking capture across providers. No Python, no Node.js, no Docker required — just one binary and your Lua scripts.
 
-IronCrew **5.0.4** refreshes the runtime base of the published Linux container.
-Read the [release and upgrade notes](docs/releases/v5.0.4.md) before upgrading.
+IronCrew **5.0.5** updates Rust dependencies, Linux container images, and CI checks.
+Read the [release and upgrade notes](docs/releases/v5.0.5.md) before upgrading.
 
 Standard releases publish signed GitHub assets and promote the same OCI image
 to Docker Hub's versioned tag and `latest` through the protected workflow.
@@ -115,7 +115,7 @@ ironcrew run .
 | [Storage](docs/storage.md) | JSON files, SQLite, PostgreSQL, configuration, and schemas |
 | [Providers](docs/providers.md) | OpenAI, Anthropic, OpenAI Responses, Gemini, Groq, Kimi, DeepSeek, xAI, Ollama — configuration, reasoning, server-side tools |
 | [Run Token Budgets](docs/token-budgets.md) | Opt-in shared input/output ceilings, conservative reservations, supported providers and scope boundaries |
-| [Live Compatibility Smoke](evaluations/live-smoke/README.md) | Opt-in bounded Luna CLI/HTTP/HITL checks, offline regressions and protected nightly setup |
+| [Live Compatibility Smoke](evaluations/live-smoke/README.md) | Opt-in bounded Luna CLI/HTTP/HITL checks, offline regressions and protected owner dispatch |
 | [Cloud Deployment](docs/cloud-deployment.md) | Kubernetes, OpenShift, Railway — graceful shutdown, resource limits, security posture |
 | [Best Practices](docs/best-practices.md) | Prompt design, error handling, performance, security |
 

@@ -84,7 +84,7 @@
       "groupSlug": "dependency-refresh"
     },
     {
-      "description": "Hold the PostgreSQL floor image at the IronCrew support window (two most recent majors); advance it only in an IronCrew major release",
+      "description": "Hold the PostgreSQL floor image at the IronCrew 5.x floor, major 18; raise it only in an IronCrew major release",
       "matchManagers": [
         "github-actions"
       ],
@@ -97,7 +97,7 @@
       "matchFileNames": [
         ".github/workflows/ci.yml"
       ],
-      "allowedVersions": "<18"
+      "allowedVersions": "<19"
     }
   ]
 }
