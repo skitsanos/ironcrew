@@ -20,7 +20,8 @@ crew:add_agent(Agent.new({
 -- Store a list in memory for the foreach task to iterate over
 crew:memory_set("topics", json_stringify({"Rust", "Python", "Go"}))
 
--- Foreach task: process each topic
+-- The runtime inserts each decoded topic literally, even if it contains
+-- expression syntax. Only expressions in the original description resolve.
 crew:add_foreach_task({
     name = "analyze_topics",
     description = "In one sentence, describe the main strength of ${item} as a programming language.",

@@ -223,7 +223,12 @@ that resolve at execution time:
 - `${results.task_name.success}` -- `"true"` or `"false"`
 - `${results.task_name.agent}` -- agent that handled the task
 - `${results.task_name.duration_ms}` -- execution time in milliseconds
-- `${env.VAR_NAME}` -- environment variable
+- `${env.VAR_NAME}` -- variable permitted by `IRONCREW_PROMPT_ENV_ALLOWLIST`
+
+The renderer reads expressions from the original field once. In foreach
+descriptions the item is a literal binding. The executor adds the processing
+line after rendering the authored context. Lua environment access has a
+separate allowlist.
 
 Unresolved expressions are replaced with an empty string.
 

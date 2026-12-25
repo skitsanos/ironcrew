@@ -1,9 +1,15 @@
 const MAX_ENV_NAME_BYTES: usize = 256;
 
-/// Read a process environment variable only when its exact name is present
-/// in `IRONCREW_ENV_ALLOWLIST`. This is the shared policy for Lua `env()` and
-/// `${env.NAME}` interpolation so neither path can bypass the other.
+/// Lua access is independent of permission to send values in prompts.
 pub fn read_allowlisted(name: &str) -> Option<String> {
+    read_from_list(name, "IRONCREW_ENV_ALLOWLIST")
+}
+
+pub(crate) fn read_for_prompt(name: &str) -> Option<String> {
+    read_from_list(name, "IRONCREW_PROMPT_ENV_ALLOWLIST")
+}
+
+fn read_from_list(name: &str, list: &str) -> Option<String> {
     if name.is_empty()
         || name.len() > MAX_ENV_NAME_BYTES
         || name
@@ -13,7 +19,7 @@ pub fn read_allowlisted(name: &str) -> Option<String> {
         return None;
     }
 
-    let allowlist = std::env::var("IRONCREW_ENV_ALLOWLIST").ok()?;
+    let allowlist = std::env::var(list).ok()?;
     if !is_name_allowlisted(name, &allowlist) {
         return None;
     }

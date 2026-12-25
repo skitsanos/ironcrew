@@ -117,7 +117,7 @@ async fn cli_recovery_keeps_provider_errors_literal_and_trusted_templates_workin
             .env("IRONCREW_PROVIDER_REQUEST_TIMEOUT_SECS", "5")
             .env("IRONCREW_MAX_PROMPT_CHARS", "102400")
             .env(
-                "IRONCREW_ENV_ALLOWLIST",
+                "IRONCREW_PROMPT_ENV_ALLOWLIST",
                 "IC052_ERROR_SECRET,IC052_ALLOWED_CONFIG",
             )
             .env("IC052_ERROR_SECRET", FAKE_SECRET)

@@ -97,6 +97,12 @@ ironcrew run .
 > ```
 > See [Lua Sandbox → `env()`](docs/sandbox.md) for details.
 
+**[Unreleased changes for upgrades from 5.0.5](docs/releases/unreleased.md).** Prompt expressions such as
+`${env.APP_REGION}` now require `IRONCREW_PROMPT_ENV_ALLOWLIST=APP_REGION`.
+Lua access alone leaves the expression empty. Only list provider-safe values.
+Foreach items now remain literal in both execution modes.
+See [environment permissions](docs/sandbox.md#environment-permissions).
+
 ## Documentation
 
 | Guide | Description |

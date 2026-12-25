@@ -1,5 +1,32 @@
 use super::TaskExecutionContext;
-use crate::engine::interpolate::interpolate_for_task;
+use crate::engine::foreach::LoopItem;
+use crate::engine::interpolate::{interpolate_for_task, interpolate_with_binding};
+
+pub(crate) enum PromptInput<'a> {
+    Standard,
+    Recovery(&'a str, &'a str),
+    Foreach(LoopItem<'a>),
+}
+
+impl PromptInput<'_> {
+    pub(super) fn description(&self, ctx: &TaskExecutionContext<'_>, limit: usize) -> String {
+        let Self::Foreach(item) = self else {
+            return ctx.interpolate(&ctx.task.description, limit);
+        };
+        let (description, truncated) = interpolate_with_binding(
+            &ctx.task.description,
+            ctx.completed_results,
+            limit.min(item.limit),
+            &ctx.task.name,
+            ctx.eventbus,
+            Some((item.variable, item.text)),
+        );
+        if truncated {
+            tracing::warn!(task = %ctx.task.name, "foreach description was truncated");
+        }
+        description
+    }
+}
 
 impl TaskExecutionContext<'_> {
     pub(super) fn interpolate(&self, template: &str, max_chars: usize) -> String {
@@ -20,18 +47,26 @@ const PROMPT_TRUNCATION_MARKER: &str = "\n\n[... prompt truncated due to size li
 pub(super) fn user_prompt(
     context: &TaskExecutionContext<'_>,
     description: &str,
-    literal_context: Option<(&str, &str)>,
+    input: PromptInput<'_>,
     max_chars: usize,
 ) -> (String, bool) {
     let mut prompt = BoundedPrompt::new(max_chars);
     prompt.section("Task: ", description);
-    for (label, template) in [
-        ("Expected output: ", &context.task.expected_output),
-        ("Additional context: ", &context.task.context),
-    ] {
-        if let Some(template) = template {
-            prompt.section(label, &context.interpolate(template, max_chars));
-        }
+    if let Some(expected) = &context.task.expected_output {
+        prompt.section(
+            "Expected output: ",
+            &context.interpolate(expected, max_chars),
+        );
+    }
+    let authored = context.task.context.as_deref();
+    if let PromptInput::Foreach(item) = &input {
+        let rendered = authored.map(|text| context.interpolate(text, max_chars.min(item.limit)));
+        prompt.section("Additional context: ", &item.context(rendered.as_deref()));
+    } else if let Some(template) = authored {
+        prompt.section(
+            "Additional context: ",
+            &context.interpolate(template, max_chars),
+        );
     }
     if !context.memory_context.is_empty() {
         prompt.section("Relevant memory:\n", &context.memory_context);
@@ -47,18 +82,18 @@ pub(super) fn user_prompt(
         }
     }
     let (text, truncated) = prompt.finish();
-    let (text, diagnostic_truncated) = append_literal_context(text, literal_context, max_chars);
+    let PromptInput::Recovery(label, diagnostic) = input else {
+        return (text, truncated);
+    };
+    let (text, diagnostic_truncated) = append_literal_context(text, (label, diagnostic), max_chars);
     (text, truncated || diagnostic_truncated)
 }
 
 fn append_literal_context(
     mut text: String,
-    literal_context: Option<(&str, &str)>,
+    (label, diagnostic): (&str, &str),
     max_chars: usize,
 ) -> (String, bool) {
-    let Some((label, diagnostic)) = literal_context else {
-        return (text, false);
-    };
     // A separate remaining-budget buffer keeps its truncation marker from removing
     // previously admitted evidence, even when fewer than one marker's characters remain.
     let mut tail = BoundedPrompt::new(max_chars.saturating_sub(text.chars().count()));
@@ -173,7 +208,7 @@ mod tests {
             let limit = evidence.chars().count() + remaining;
             let (text, truncated) = append_literal_context(
                 evidence.into(),
-                Some(("Untrusted diagnostic: ", &"é🧪".repeat(256))),
+                ("Untrusted diagnostic: ", &"é🧪".repeat(256)),
                 limit,
             );
             assert!(truncated);

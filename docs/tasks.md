@@ -91,7 +91,16 @@ an empty string and emits a warning in the logs and run event stream.
 | `${results.task_name.usage.settled.total_tokens.known}` | Known total-token subtotal |
 | `${results.task_name.usage.coverage}` | `complete`, `partial` or `unavailable`; inspect field completeness too |
 
-Use `${env.VAR_NAME}` to reference environment variables.
+Task expressions such as `${env.APP_REGION}` read only names in
+`IRONCREW_PROMPT_ENV_ALLOWLIST`. An unset list or missing name produces empty
+text. Lua `env()` has its [own permissions](sandbox.md#environment-permissions).
+
+The engine expands expressions once. Result values and decoded loop items
+stay literal. Lua concatenation and `template()` happen **before** the engine
+receives a task. Text inserted that way becomes part of the template. Escape
+or reject expression delimiters in untrusted input before composing these
+fields, including when the prompt environment list is empty. Result references
+remain active independently of that list.
 
 **Reasoning field:** When using reasoning-capable providers (Anthropic with
 adaptive thinking, OpenAI Responses with `reasoning_effort`, DeepSeek Flash,
@@ -222,7 +231,11 @@ crew:add_foreach_task({
 
 - `foreach` names a key in results or memory that contains a JSON array
 - `foreach_as` (default: `"item"`) sets the variable name used in `${item}` substitution
-- Each iteration gets `${item}` replaced with the current array element
+- The description substitutes the decoded item as literal text wherever the
+  configured placeholder occurs. The generated processing line uses the same
+  literal value. Both modes preserve expression-like text in items, including
+  JSON escapes decoded to `$`. Authored environment and result expressions
+  still resolve in the description, expected output and context.
 - Additional context is injected: `"Processing item 1/3: Rust"`
 - Items are processed sequentially by default
 - Set `foreach_parallel = true` to process items concurrently (bounded by `max_concurrent`)

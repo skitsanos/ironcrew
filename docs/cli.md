@@ -675,6 +675,7 @@ provider response and are not billing data.
 | Variable          | Description |
 |-------------------|-------------|
 | `IRONCREW_ALLOW_PRIVATE_IPS` | Set to `1` or `true` to allow protected HTTP clients to reach private/internal addresses. Unset keeps DNS resolution, actual connections, and redirect targets restricted to public addresses |
+| `IRONCREW_PROMPT_ENV_ALLOWLIST` | Comma-separated full names for `${env.NAME}` in task prompts. Matching ignores ASCII case. Defaults to empty. Denied or missing values expand to empty text. |
 | `IRONCREW_ENV_ALLOWLIST` | Comma-separated exact env var names Lua `env()` may read (matched case-insensitively, but names must match in full). Fail-closed: every name not listed returns `nil`. |
 | `IRONCREW_TRUST_PROXY` | Set to `1` only behind a trusted append-style reverse proxy. Audit capture uses the rightmost valid `X-Forwarded-For` IP, ignores client-supplied prefixes, and falls back to the TCP peer when that entry is invalid. |
 | `IRONCREW_AUDIT_DEFAULT_LIMIT` | Default page size on `GET /audit` (default `50`) |

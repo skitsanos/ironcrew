@@ -24,6 +24,11 @@ level (container env, systemd, the server's CWD `.env`), not in per-flow `.env`
 files. (This replaces the earlier per-request loading, which raced on the
 environment and could bleed one flow's secrets into another.)
 
+For all flows served by this process, `IRONCREW_PROMPT_ENV_ALLOWLIST` controls
+task prompt expressions independently of Lua `IRONCREW_ENV_ALLOWLIST`.
+Both default to empty. Review [environment permissions](sandbox.md#environment-permissions)
+before enabling prompt access.
+
 For production sizing, session-cap tuning, SSE proxy guidance, and horizontal
 scaling considerations, see [HTTP Scaling](http-scaling.md). The exact shared
 and process-local boundary is documented in the

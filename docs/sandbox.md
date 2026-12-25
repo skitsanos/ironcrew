@@ -14,29 +14,34 @@ local key = env("OPENAI_API_KEY")
 Returns the env var's value, or `nil` if the var is unset **or not
 allowed by the sandbox**.
 
-### Fail-closed allowlist — `IRONCREW_ENV_ALLOWLIST`
+### Environment permissions
 
-`env()` and `${env.NAME}` interpolation are **deny-by-default**. A crew script
-can read *only* the environment variables whose exact names appear in
-`IRONCREW_ENV_ALLOWLIST`; every other name returns `nil` and emits a
-`tracing::warn!` so operators can detect and audit attempts.
+Both lists default to empty. Set only the names each feature needs.
+
+| Access | Setting | Missing or denied name |
+|---|---|---|
+| Lua `env("NAME")` | `IRONCREW_ENV_ALLOWLIST` | `nil` with a warning |
+| Task prompt `${env.NAME}` | `IRONCREW_PROMPT_ENV_ALLOWLIST` | Empty string |
+
+Each list matches full names, ignoring ASCII case, surrounding whitespace
+and empty comma-separated entries. Use the actual variable spelling in the
+lookup on case-sensitive systems. A name can appear in either list or both.
 
 ```bash
-export IRONCREW_ENV_ALLOWLIST=APP_REGION,FEATURE_FLAGS,AZURE_OPENAI_API_KEY
+export APP_REGION=north
+export FEATURE_FLAGS=compact
+export IRONCREW_ENV_ALLOWLIST=APP_REGION,FEATURE_FLAGS
+export IRONCREW_PROMPT_ENV_ALLOWLIST=APP_REGION
 ```
 
-```lua
--- in crew.lua
-local region = env("APP_REGION")           -- returns the value (allowlisted)
-local db = env("DATABASE_URL")             -- returns nil (not allowlisted)
-```
+With these settings, Lua can read both values. Only `${env.APP_REGION}`
+expands in a task prompt. All flows in the process share these permissions.
 
-Semantics:
-
-- Comma-separated, exact names (case-insensitive).
-- Empty entries (`""` or `,,`) match nothing.
-- Defaults to empty when unset — meaning `env()` returns `nil` and
-  `${env.NAME}` resolves to an empty string for **everything** until opted in.
+**Upgrading from 5.0.5 (unreleased change).** Review intentional prompt expressions before
+upgrading. Add only provider-safe names to the prompt list. Never copy a Lua
+allowlist containing credentials. Lua can still explicitly include any value
+it reads in a prompt. The lists do not sanitize strings assembled in Lua.
+See [task expressions](tasks.md) for the boundary around inserted text.
 
 This posture replaces the earlier suffix denylist, which was
 fail-open: it blocked `*_API_KEY`/`*_SECRET`/`*_TOKEN`/`*_PASSWORD`
