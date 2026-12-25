@@ -59,7 +59,7 @@
 
 ## Multi-replica and deployment boundaries
 
-- PostgreSQL 18+ is IronCrew 5.x's shared durable coordination layer. At each
+- PostgreSQL 18+ is IronCrew 6.x's shared durable coordination layer. At each
   IronCrew major release, choose the older of the two latest stable PostgreSQL
   majors as the minimum and retain that floor throughout the IronCrew major's
   lifetime. Record floor changes in the release's breaking changes; a new

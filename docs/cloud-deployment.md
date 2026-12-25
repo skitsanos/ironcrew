@@ -19,7 +19,7 @@ The PostgreSQL cross-replica HITL mailbox and run-event journal described here
 require IronCrew v3.0.0 or newer. The legacy `2.22.0` image does not contain
 those capabilities.
 
-The current source tree prepares v5.0.5. Its image references below are release
+The current source tree prepares v6.0.0. Its image references below are release
 targets, not evidence that the image has been published. Read the
 [v5 upgrade notes](releases/v5.0.0.md) before upgrading existing stores or clients.
 
@@ -549,7 +549,7 @@ the run ID and dropped-result count.
 
 | Variable | Default | Description |
 |---|---|---|
-| `DATABASE_URL` | — | PostgreSQL 18+ DSN for IronCrew 5.x. Required; see the [support policy](storage.md#postgresql-support-policy). |
+| `DATABASE_URL` | — | PostgreSQL 18+ DSN for IronCrew 6.x. Required; see the [support policy](storage.md#postgresql-support-policy). |
 | `IRONCREW_PG_TABLE_PREFIX` | empty | Prefix for shared databases (e.g. `tenant1_`), max 37 lowercase ASCII alphanumeric/underscore bytes. |
 | `IRONCREW_DB_POOL_SIZE` | `10` | Connection pool size (range 1–128). Raise only for measured concurrent load. |
 | `IRONCREW_DB_CONNECT_RETRIES` | `10` | Connection retries after the initial attempt (range 0–100). |
@@ -574,7 +574,7 @@ the run ID and dropped-result count.
 | `IRONCREW_ADMISSION_OBSERVATION_RATE_PER_MINUTE` | `600` | Per-principal/process rate for question-list observation; range 1–60000. |
 | `IRONCREW_ADMISSION_OBSERVATION_BURST` | `20` | Per-principal/process observation burst; range 1–1000. |
 
-Use the latest stable PostgreSQL for new deployments. IronCrew 5.x retains a
+Use the latest stable PostgreSQL for new deployments. IronCrew 6.x retains a
 PostgreSQL 18 floor throughout its lifetime; the floor is chosen from the two
 latest stable majors when an IronCrew major ships, not raised whenever
 PostgreSQL releases a new major. See the [support policy](storage.md#postgresql-support-policy).
@@ -1033,7 +1033,7 @@ spec:
       terminationGracePeriodSeconds: 45
       containers:
       - name: ironcrew
-        image: docker.io/skitsanos/ironcrew:5.0.5
+        image: docker.io/skitsanos/ironcrew:6.0.0
         args: ["serve", "--host", "0.0.0.0", "--port", "8080", "--flows-dir", "/flows"]
         ports:
         - containerPort: 8080

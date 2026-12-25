@@ -37,7 +37,7 @@ export IRONCREW_PROMPT_ENV_ALLOWLIST=APP_REGION
 With these settings, Lua can read both values. Only `${env.APP_REGION}`
 expands in a task prompt. All flows in the process share these permissions.
 
-**Upgrading from 5.0.5 (unreleased change).** Review intentional prompt expressions before
+**Upgrading from 5.x to 6.0.0.** Review intentional prompt expressions before
 upgrading. Add only provider-safe names to the prompt list. Never copy a Lua
 allowlist containing credentials. Lua can still explicitly include any value
 it reads in a prompt. The lists do not sanitize strings assembled in Lua.
