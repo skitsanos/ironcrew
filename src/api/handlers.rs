@@ -3152,6 +3152,73 @@ pub async fn list_nodes() -> Json<Vec<serde_json::Value>> {
     Json(tools)
 }
 
+// ---------------------------------------------------------------------------
+// Audit log read endpoint
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, serde::Deserialize)]
+pub struct ListAuditQuery {
+    pub flow: Option<String>,
+    pub action: Option<String>,
+    pub actor: Option<String>,
+    pub since: Option<String>,
+    pub until: Option<String>,
+    pub success: Option<bool>,
+    pub limit: Option<usize>,
+    pub offset: Option<usize>,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct ListAuditResponse {
+    pub events: Vec<crate::engine::audit::AuditEvent>,
+    pub total: u64,
+    pub limit: usize,
+    pub offset: usize,
+}
+
+pub async fn list_audit(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Query(params): axum::extract::Query<ListAuditQuery>,
+) -> Result<Json<ListAuditResponse>, (StatusCode, Json<ErrorResponse>)> {
+    let default_limit: usize = std::env::var("IRONCREW_AUDIT_DEFAULT_LIMIT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(50);
+    let max_limit: usize = std::env::var("IRONCREW_AUDIT_MAX_LIMIT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(500);
+    let limit = params.limit.unwrap_or(default_limit).min(max_limit);
+    let offset = params.offset.unwrap_or(0);
+
+    let filter = crate::engine::audit::AuditFilter {
+        flow_path: params.flow,
+        action: params.action,
+        actor: params.actor,
+        since: params.since,
+        until: params.until,
+        success: params.success,
+    };
+
+    let events = state
+        .store
+        .list_audit_events(&filter, limit, offset)
+        .await
+        .map_err(|e| internal_error(&e))?;
+    let total = state
+        .store
+        .count_audit_events(&filter)
+        .await
+        .map_err(|e| internal_error(&e))?;
+
+    Ok(Json(ListAuditResponse {
+        events,
+        total,
+        limit,
+        offset,
+    }))
+}
+
 #[cfg(test)]
 mod truncate_tests {
     use super::{
@@ -3465,71 +3532,4 @@ mod truncate_tests {
             RunStatus::Failed
         );
     }
-}
-
-// ---------------------------------------------------------------------------
-// Audit log read endpoint
-// ---------------------------------------------------------------------------
-
-#[derive(Debug, serde::Deserialize)]
-pub struct ListAuditQuery {
-    pub flow: Option<String>,
-    pub action: Option<String>,
-    pub actor: Option<String>,
-    pub since: Option<String>,
-    pub until: Option<String>,
-    pub success: Option<bool>,
-    pub limit: Option<usize>,
-    pub offset: Option<usize>,
-}
-
-#[derive(Debug, serde::Serialize)]
-pub struct ListAuditResponse {
-    pub events: Vec<crate::engine::audit::AuditEvent>,
-    pub total: u64,
-    pub limit: usize,
-    pub offset: usize,
-}
-
-pub async fn list_audit(
-    State(state): State<Arc<AppState>>,
-    axum::extract::Query(params): axum::extract::Query<ListAuditQuery>,
-) -> Result<Json<ListAuditResponse>, (StatusCode, Json<ErrorResponse>)> {
-    let default_limit: usize = std::env::var("IRONCREW_AUDIT_DEFAULT_LIMIT")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(50);
-    let max_limit: usize = std::env::var("IRONCREW_AUDIT_MAX_LIMIT")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(500);
-    let limit = params.limit.unwrap_or(default_limit).min(max_limit);
-    let offset = params.offset.unwrap_or(0);
-
-    let filter = crate::engine::audit::AuditFilter {
-        flow_path: params.flow,
-        action: params.action,
-        actor: params.actor,
-        since: params.since,
-        until: params.until,
-        success: params.success,
-    };
-
-    let events = state
-        .store
-        .list_audit_events(&filter, limit, offset)
-        .await
-        .map_err(|e| internal_error(&e))?;
-    let total = state
-        .store
-        .count_audit_events(&filter)
-        .await
-        .map_err(|e| internal_error(&e))?;
-
-    Ok(Json(ListAuditResponse {
-        events,
-        total,
-        limit,
-        offset,
-    }))
 }

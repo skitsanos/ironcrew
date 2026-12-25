@@ -1578,7 +1578,7 @@ limits its scope. Both publishing jobs still require the protected `release`
 environment's owner review.
 
 Release publishing uses [`docker/runtime.Dockerfile`](../docker/runtime.Dockerfile)
-with GNU/Linux artifacts built by the release workflow using Rust `1.100.1` and
+with GNU/Linux artifacts built by the release workflow using Rust `1.101.0` and
 `--locked`. The exact tag workflow assembles one `linux/amd64` plus
 `linux/arm64` OCI archive on a content-addressed Wolfi base index, records its
 source and OCI object hashes in a signed receipt, and publishes both as release
