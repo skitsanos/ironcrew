@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use crate::engine::agent::Agent;
-use crate::engine::executor::execute_task_standalone_with_hooks;
+use crate::engine::executor::{PromptInput, TaskExecutionContext};
 use crate::engine::memory::MemoryStore;
 use crate::engine::messagebus::MessageBus;
 use crate::engine::task::{Task, TaskResult};
@@ -190,72 +190,35 @@ fn validate_item_var(task: &Task, item_var: &str) -> Result<()> {
     Ok(())
 }
 
-/// Build a per-item task from the parent foreach task.
-fn build_item_task(
-    task: &Task,
-    item_var: &str,
-    idx: usize,
+/// A decoded value stays separate from authored fields throughout execution.
+pub(crate) struct LoopItem<'a> {
+    pub variable: &'a str,
+    pub text: &'a str,
+    pub limit: usize,
+    position: usize,
     total: usize,
-    item: &serde_json::Value,
-    max_field_chars: usize,
-) -> Result<Task> {
-    validate_item_var(task, item_var)?;
+}
 
-    let (item_text, item_truncated) = bounded_item_text(item, max_field_chars);
-    let mut placeholder = String::with_capacity(item_var.len() + 3);
-    placeholder.push_str("${");
-    placeholder.push_str(item_var);
-    placeholder.push('}');
-    let (description, description_truncated) =
-        replace_bounded(&task.description, &placeholder, &item_text, max_field_chars);
-
-    let mut context = BoundedText::new(max_field_chars);
-    if let Some(existing) = &task.context {
-        context.push(existing);
-        context.push("\n\n");
+impl LoopItem<'_> {
+    /// Append the literal processing line only after the parent context has
+    /// been rendered. Keep the existing per-field budget and UTF-8 marker.
+    pub(super) fn context(&self, rendered: Option<&str>) -> String {
+        let mut context = BoundedText::new(self.limit);
+        if let Some(existing) = rendered {
+            context.push(existing);
+            context.push("\n\n");
+        }
+        context.push(&format!(
+            "Processing {} {}/{}: ",
+            self.variable, self.position, self.total
+        ));
+        context.push(self.text);
+        let (text, truncated) = context.finish();
+        if truncated {
+            tracing::warn!(item = self.position, "foreach context was truncated");
+        }
+        text
     }
-    context.push("Processing ");
-    context.push(item_var);
-    context.push(" ");
-    context.push(&(idx + 1).to_string());
-    context.push("/");
-    context.push(&total.to_string());
-    context.push(": ");
-    context.push(&item_text);
-    let (context, context_truncated) = context.finish();
-
-    if item_truncated || description_truncated || context_truncated {
-        tracing::warn!(
-            task = %task.name,
-            item = idx + 1,
-            max_field_chars,
-            "foreach item expansion was truncated"
-        );
-    }
-
-    // Construct explicitly so the original description and context are not
-    // cloned before being replaced by their bounded variants.
-    Ok(Task {
-        name: task.name.clone(),
-        description,
-        agent: task.agent.clone(),
-        expected_output: task.expected_output.clone(),
-        context: Some(context),
-        depends_on: task.depends_on.clone(),
-        max_retries: task.max_retries,
-        retry_backoff_secs: task.retry_backoff_secs,
-        timeout_secs: task.timeout_secs,
-        condition: task.condition.clone(),
-        on_error: task.on_error.clone(),
-        task_type: task.task_type.clone(),
-        collaborative_agents: task.collaborative_agents.clone(),
-        max_turns: task.max_turns,
-        foreach_source: task.foreach_source.clone(),
-        foreach_as: task.foreach_as.clone(),
-        foreach_parallel: task.foreach_parallel,
-        stream: task.stream,
-        model: task.model.clone(),
-    })
 }
 
 /// Result of a foreach task plus the per-item accounting the orchestrator
@@ -395,153 +358,94 @@ pub async fn execute_foreach_task(
     let start = Instant::now();
     let item_count = items.len();
 
-    if task.foreach_parallel {
-        // Build item tasks lazily as the buffered stream polls them. Keeping a
-        // Task for every item at once would multiply even bounded fields by the
-        // full foreach cardinality.
-        let item_futures = items.into_iter().enumerate().map(|(idx, item)| async move {
-            let item_task =
-                build_item_task(task, item_var, idx, item_count, &item, max_field_chars)?;
-            let mem_ctx = memory.build_context(&item_task.description, 3).await;
-            let msgs = messagebus.receive(&agent.name).await;
-            let msg_ctx = if msgs.is_empty() {
-                String::new()
-            } else {
-                let strs: Vec<String> = msgs
-                    .iter()
-                    .map(|m| {
-                        format!(
-                            "[Message from {} ({:?})]: {}",
-                            m.from, m.message_type, m.content
-                        )
-                    })
-                    .collect();
-                format!("Messages from other agents:\n{}", strs.join("\n"))
-            };
-            execute_task_standalone_with_hooks(
-                &item_task,
-                agent,
-                provider,
-                tool_registry,
-                results,
-                model,
-                max_tool_rounds,
-                &mem_ctx,
-                &msg_ctx,
-                task.stream || stream,
-                None,
-                None,
-                before_task_hook,
-                after_task_hook,
-                ask_human,
-                Some(eventbus),
-            )
-            .await
-        });
-
-        // Bound the fan-out: `buffered` runs at most `max_concurrent` item
-        // futures at once (min 1), preserving input order so the index → output
-        // mapping below stays correct. Without this cap, a foreach over a large
-        // array would fire one LLM request per item simultaneously.
-        use futures::stream::StreamExt;
-        let parallel_results = futures::stream::iter(item_futures).buffered(max_concurrent.max(1));
-        tokio::pin!(parallel_results);
-
-        let mut idx = 0usize;
-        while let Some(result) = parallel_results.next().await {
-            match result {
-                Ok((output, _reasoning, _item_usage)) => {
-                    reserve_foreach_output(
-                        &task.name,
-                        &output,
-                        &mut encoded_output_bytes,
-                        max_output_bytes,
-                    )?;
-                    foreach_outputs.push(output);
-                }
-                Err(e) => {
-                    tracing::warn!("foreach item {}/{} failed: {}", idx + 1, item_count, e);
-                    let output = format!("Error: {}", e);
-                    reserve_foreach_output(
-                        &task.name,
-                        &output,
-                        &mut encoded_output_bytes,
-                        max_output_bytes,
-                    )?;
-                    foreach_outputs.push(output);
-                    all_success = false;
-                    failed_items += 1;
-                }
-            }
-            idx += 1;
-        }
+    // A single lazy path keeps sequential and parallel prompts identical.
+    // buffered(1) polls one item at a time; larger windows retain input order.
+    use futures::stream::StreamExt;
+    let concurrency = if task.foreach_parallel {
+        max_concurrent.max(1)
     } else {
-        // Sequential: existing behavior
-        for (idx, item) in items.iter().enumerate() {
-            let item_task =
-                build_item_task(task, item_var, idx, items.len(), item, max_field_chars)?;
-
-            let memory_context = memory.build_context(&item_task.description, 3).await;
-            let messages_context = messagebus.receive(&agent.name).await;
-            let msg_ctx = if messages_context.is_empty() {
-                String::new()
-            } else {
-                let strs: Vec<String> = messages_context
-                    .iter()
-                    .map(|m| {
-                        format!(
-                            "[Message from {} ({:?})]: {}",
-                            m.from, m.message_type, m.content
-                        )
-                    })
-                    .collect();
-                format!("Messages from other agents:\n{}", strs.join("\n"))
-            };
-
-            match execute_task_standalone_with_hooks(
-                &item_task,
-                agent,
-                provider,
-                tool_registry,
-                results,
-                model,
-                max_tool_rounds,
-                &memory_context,
-                &msg_ctx,
-                task.stream || stream,
-                None,
-                None,
-                before_task_hook,
-                after_task_hook,
-                ask_human,
-                Some(eventbus),
-            )
-            .await
-            {
-                Ok((output, _reasoning, _item_usage)) => {
-                    reserve_foreach_output(
-                        &task.name,
-                        &output,
-                        &mut encoded_output_bytes,
-                        max_output_bytes,
-                    )?;
-                    foreach_outputs.push(output);
-                }
-                Err(e) => {
-                    tracing::warn!("foreach item {}/{} failed: {}", idx + 1, items.len(), e);
-                    let output = format!("Error: {}", e);
-                    reserve_foreach_output(
-                        &task.name,
-                        &output,
-                        &mut encoded_output_bytes,
-                        max_output_bytes,
-                    )?;
-                    foreach_outputs.push(output);
-                    all_success = false;
-                    failed_items += 1;
-                }
-            }
+        1
+    };
+    let placeholder = format!("${{{item_var}}}");
+    let placeholder = placeholder.as_str();
+    let item_futures = items.into_iter().enumerate().map(|(idx, item)| async move {
+        let (text, truncated) = bounded_item_text(&item, max_field_chars);
+        if truncated {
+            tracing::warn!(task = %task.name, item = idx + 1, "foreach item was truncated");
         }
+        // Preserve the existing memory search terms. The search string is
+        // never used as a prompt template.
+        let memory_context = {
+            let (query, _) =
+                replace_bounded(&task.description, placeholder, &text, max_field_chars);
+            memory.build_context(&query, 3).await
+        };
+        let msgs = messagebus.receive(&agent.name).await;
+        let messages_context = if msgs.is_empty() {
+            String::new()
+        } else {
+            let strs: Vec<String> = msgs
+                .iter()
+                .map(|m| {
+                    format!(
+                        "[Message from {} ({:?})]: {}",
+                        m.from, m.message_type, m.content
+                    )
+                })
+                .collect();
+            format!("Messages from other agents:\n{}", strs.join("\n"))
+        };
+        TaskExecutionContext {
+            task,
+            agent,
+            provider,
+            tool_registry,
+            completed_results: results,
+            model: model.to_owned(),
+            max_tool_rounds,
+            memory_context,
+            messages_context,
+            should_stream: task.stream || stream,
+            prompt_cache_key: None,
+            prompt_cache_retention: None,
+            before_task_hook,
+            after_task_hook,
+            ask_human,
+            eventbus: Some(eventbus),
+        }
+        .execute_with_input(PromptInput::Foreach(LoopItem {
+            variable: item_var,
+            text: &text,
+            limit: max_field_chars,
+            position: idx + 1,
+            total: item_count,
+        }))
+        .await
+    });
+    let results = futures::stream::iter(item_futures).buffered(concurrency);
+    tokio::pin!(results);
+    while let Some(result) = results.next().await {
+        let output = match result {
+            Ok((output, _, _)) => output,
+            Err(e) => {
+                tracing::warn!(
+                    "foreach item {}/{} failed: {}",
+                    foreach_outputs.len() + 1,
+                    item_count,
+                    e
+                );
+                all_success = false;
+                failed_items += 1;
+                format!("Error: {e}")
+            }
+        };
+        reserve_foreach_output(
+            &task.name,
+            &output,
+            &mut encoded_output_bytes,
+            max_output_bytes,
+        )?;
+        foreach_outputs.push(output);
     }
 
     // Combine all outputs into a JSON array result

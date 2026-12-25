@@ -84,7 +84,7 @@
       "groupSlug": "dependency-refresh"
     },
     {
-      "description": "Hold the PostgreSQL floor image at the IronCrew 5.x floor, major 18; raise it only in an IronCrew major release",
+      "description": "Hold the PostgreSQL floor image at the IronCrew 6.x floor, major 18; raise it only in an IronCrew major release",
       "matchManagers": [
         "github-actions"
       ],

@@ -28,7 +28,7 @@ hardening step.
 |---------|-------------|----------|
 | JSON files | `json` (default) | Local development, small deployments, zero config |
 | SQLite | `sqlite` | Single-server and Docker deployments, faster queries |
-| PostgreSQL | `postgres` | Durable cloud records, cross-replica run SSE replay, keyed-run coordination, keyed conversation-turn rehydration, and optional encrypted cross-replica HITL. PostgreSQL 18+ required for IronCrew 5.x; see the [support policy](#postgresql-support-policy) |
+| PostgreSQL | `postgres` | Durable cloud records, cross-replica run SSE replay, keyed-run coordination, keyed conversation-turn rehydration, and optional encrypted cross-replica HITL. PostgreSQL 18+ required for IronCrew 6.x; see the [support policy](#postgresql-support-policy) |
 
 ## Configuration
 
@@ -311,7 +311,7 @@ DATABASE_URL=postgres://user:password@localhost:5432/ironcrew
 
 ### PostgreSQL support policy
 
-**Version requirement:** PostgreSQL 18+ is required for IronCrew 5.x. The runtime
+**Version requirement:** PostgreSQL 18+ is required for IronCrew 6.x. The runtime
 refuses older servers at connect time, for both shared storage and Lua
 application-data connections.
 
@@ -323,9 +323,9 @@ in the next IronCrew major release's breaking changes.
 
 This is a release-time choice of minimum, not a rolling two-major limit or an
 upper-version cap. A new PostgreSQL major does not by itself drop support for
-the existing floor. IronCrew 5.x retains its 18 floor while the latest
-stable CI target follows new PostgreSQL releases. IronCrew 4.x retains its
-17 floor.
+the existing floor. IronCrew 6.x retains its 18 floor while the latest
+stable CI target follows new PostgreSQL releases. IronCrew 5.x retains its
+18 floor and IronCrew 4.x retains its 17 floor.
 
 Use the **latest stable PostgreSQL** for new deployments. CI runs all five
 PostgreSQL integration suites against both the floor (`postgres:18`) and
@@ -349,7 +349,7 @@ never attach an older cluster's volume to a new major image as an upgrade.
 
 **Limitations:**
 - Requires an external PostgreSQL server
-- Requires PostgreSQL 18+ throughout IronCrew 5.x; see the
+- Requires PostgreSQL 18+ throughout IronCrew 6.x; see the
   [support policy](#postgresql-support-policy) for floor selection and validation.
 - Adds compile-time dependency on `sqlx`
 - Does not distribute active run handles, move an in-flight conversation Lua

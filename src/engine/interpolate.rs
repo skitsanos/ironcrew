@@ -78,7 +78,7 @@ pub fn interpolate_bounded(
     results: &HashMap<String, TaskResult>,
     max_chars: usize,
 ) -> (String, bool) {
-    expand(template, results, max_chars, || {
+    expand(template, results, max_chars, None, || {
         tracing::warn!("Unresolved task result interpolation");
     })
 }
@@ -90,7 +90,20 @@ pub(crate) fn interpolate_for_task(
     task: &str,
     eventbus: Option<&EventBus>,
 ) -> (String, bool) {
-    expand(template, results, max_chars, || {
+    interpolate_with_binding(template, results, max_chars, task, eventbus, None)
+}
+
+/// Only the original description is parsed. The binding is appended directly
+/// to the bounded output, like a result field, even when it contains braces.
+pub(super) fn interpolate_with_binding(
+    template: &str,
+    results: &HashMap<String, TaskResult>,
+    max_chars: usize,
+    task: &str,
+    eventbus: Option<&EventBus>,
+    binding: Option<(&str, &str)>,
+) -> (String, bool) {
+    expand(template, results, max_chars, binding, || {
         tracing::warn!(task, "Unresolved task result interpolation");
         if let Some(bus) = eventbus {
             bus.emit(CrewEvent::Log {
@@ -105,6 +118,7 @@ fn expand(
     template: &str,
     results: &HashMap<String, TaskResult>,
     max_chars: usize,
+    binding: Option<(&str, &str)>,
     report_unresolved: impl FnOnce(),
 ) -> (String, bool) {
     let mut output = BoundedInterpolation::new(max_chars, template.len());
@@ -113,6 +127,12 @@ fn expand(
         match part {
             Part::Literal(text) => output.push(text),
             Part::Expression(expression) => {
+                if let Some((name, value)) = binding
+                    && expression == name
+                {
+                    output.push(value);
+                    continue;
+                }
                 let expression = expression.trim();
                 if let Some(reference) = Reference::parse(expression) {
                     if let Ok(reference) = reference
@@ -124,7 +144,7 @@ fn expand(
                     }
                 } else if let Some(var_name) = expression.strip_prefix("env.")
                     && !var_name.contains('.')
-                    && let Some(value) = crate::utils::env::read_allowlisted(var_name)
+                    && let Some(value) = crate::utils::env::read_for_prompt(var_name)
                 {
                     output.push(&value);
                 }
@@ -170,6 +190,22 @@ pub(crate) fn validate_task_references(task: &Task) -> Result<()> {
 #[cfg(test)]
 mod bounded_tests {
     use super::*;
+
+    #[test]
+    fn loop_binding_obeys_the_character_limit_without_recursive_expansion() {
+        let template = "${topic}".repeat(10_000);
+        let value = "🦀${topic}";
+        let (text, truncated) = interpolate_with_binding(
+            &template,
+            &HashMap::new(),
+            10,
+            "test",
+            None,
+            Some(("topic", value)),
+        );
+        assert!(truncated);
+        assert_eq!(text, "🦀${topic}🦀");
+    }
 
     #[test]
     fn repeated_large_result_never_exceeds_expansion_budget() {

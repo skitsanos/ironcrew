@@ -59,13 +59,13 @@
     },
     {
       "path": "src/engine/executor.rs",
-      "max_lines": 354,
+      "max_lines": 353,
       "rationale": "IC-035 ratchet after extracting bounded prompt assembly: task context, provider/tool-loop dispatch, and standalone task dispatch form the current executor boundary; extract provider-round handling before adding another responsibility. IC-052 moves trusted/literal prompt assembly into executor/prompt.rs and ratchets the ceiling."
     },
     {
       "path": "src/engine/foreach.rs",
-      "max_lines": 592,
-      "rationale": "IC-011 baseline: bounded item serialization, template substitution, child-task construction, and foreach execution share resource-limit invariants; extract bounded encoding before adding expansion formats."
+      "max_lines": 496,
+      "rationale": "IC-076: sequential and parallel execution share a bounded item stream. Keep item serialization and memory queries bounded separately from prompt rendering."
     },
     {
       "path": "src/engine/human_input.rs",

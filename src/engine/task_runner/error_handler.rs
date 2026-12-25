@@ -1,7 +1,7 @@
 use super::*;
 use crate::engine::agent::AgentSelector;
 use crate::engine::eventbus::{CrewEvent, EventBus};
-use crate::engine::executor::TaskExecutionContext;
+use crate::engine::executor::{PromptInput, TaskExecutionContext};
 
 /// Handle a task error by running the on_error handler task if one is configured.
 ///
@@ -115,7 +115,7 @@ pub async fn handle_task_error(
         ask_human: None,
         eventbus: lifecycle.map(|(bus, _)| bus),
     }
-    .execute_with_literal_context(Some((&error_label, error_msg)))
+    .execute_with_input(PromptInput::Recovery(&error_label, error_msg))
     .await;
     let (output, reasoning, success) = match outcome {
         Ok((output, reasoning, _usage)) => (output, reasoning, true),

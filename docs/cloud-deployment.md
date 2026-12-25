@@ -19,7 +19,7 @@ The PostgreSQL cross-replica HITL mailbox and run-event journal described here
 require IronCrew v3.0.0 or newer. The legacy `2.22.0` image does not contain
 those capabilities.
 
-The current source tree prepares v5.0.5. Its image references below are release
+The current source tree prepares v6.0.0. Its image references below are release
 targets, not evidence that the image has been published. Read the
 [v5 upgrade notes](releases/v5.0.0.md) before upgrading existing stores or clients.
 
@@ -186,7 +186,8 @@ Production deployments should set these at minimum:
 | `IRONCREW_HTTP_MAX_RESPONSE_BYTES` | `8388608` (8 MiB) or lower | Caps `http_request` and Lua `http.*` bodies. `IRONCREW_MAX_RESPONSE_SIZE` is only a deprecated fallback. |
 | `IRONCREW_HITL_ENCRYPTION_KEYS` | secret JSON keyring, identical in steady state | Enables encrypted PostgreSQL cross-replica HITL for idempotency-keyed runs. During the controlled rotation overlap, every process must contain both keys even while active ids temporarily differ. Store only in Railway/OpenShift secrets; never bake it into the image. |
 | `IRONCREW_HITL_ACTIVE_KEY_ID` | one id from the HITL keyring | Selects the key for newly registered question metadata. Answers inherit their authenticated question's key. Both HITL variables must be set together. |
-| `IRONCREW_ENV_ALLOWLIST` | comma-separated names | Fail-closed allowlist shared by Lua `env()` and `${env.NAME}` interpolation. Opt in only the exact vars a crew needs. See [docs/sandbox.md](sandbox.md). |
+| `IRONCREW_ENV_ALLOWLIST` | comma-separated names | Names readable via Lua `env()`. Empty by default. |
+| `IRONCREW_PROMPT_ENV_ALLOWLIST` | unset | Comma-separated names safe to send to providers through `${env.NAME}`. See [environment permissions](sandbox.md#environment-permissions). |
 | `IRONCREW_TRUST_PROXY` | unset | Set to `1` only behind a trusted reverse proxy that appends its observed client address to `X-Forwarded-For`. Audit capture uses the rightmost valid IP and ignores client-supplied prefixes; an invalid rightmost entry falls back to the TCP peer. Leave unset for direct exposure. |
 | `IRONCREW_AUDIT_DEFAULT_LIMIT` | `50` | Default `GET /audit?limit=` value. |
 | `IRONCREW_AUDIT_MAX_LIMIT` | `500` | Hard cap on `GET /audit?limit=`. |
@@ -228,7 +229,9 @@ per-flow read grants.
 
 - **Never** bake API keys into the container image.
 - Mount them as environment variables via `Secret` (Kubernetes), `Environment Variables` (Railway), or equivalent.
-- Lua `env()` and `${env.NAME}` interpolation share the fail-closed `IRONCREW_ENV_ALLOWLIST`, so process secrets are unreadable unless explicitly opted in.
+- On Railway and OpenShift, apply the same prompt list to every replica.
+  Leave it unset unless a flow requires public configuration in prompts.
+  Never include credentials, database URLs or signing keys.
 - MCP stdio children do **not** inherit the parent environment by default — only `PATH`, `HOME`, `USER`, `LANG`, `LC_*`. Secrets are therefore isolated from spawned MCP servers unless you explicitly list them in `env = {...}` or set `inherit_env = true`.
 - MCP servers must implement the `2026-07-28` `server/discover` lifecycle and
   declare the `tools` capability; otherwise IronCrew closes the connection
@@ -546,7 +549,7 @@ the run ID and dropped-result count.
 
 | Variable | Default | Description |
 |---|---|---|
-| `DATABASE_URL` | — | PostgreSQL 18+ DSN for IronCrew 5.x. Required; see the [support policy](storage.md#postgresql-support-policy). |
+| `DATABASE_URL` | — | PostgreSQL 18+ DSN for IronCrew 6.x. Required; see the [support policy](storage.md#postgresql-support-policy). |
 | `IRONCREW_PG_TABLE_PREFIX` | empty | Prefix for shared databases (e.g. `tenant1_`), max 37 lowercase ASCII alphanumeric/underscore bytes. |
 | `IRONCREW_DB_POOL_SIZE` | `10` | Connection pool size (range 1–128). Raise only for measured concurrent load. |
 | `IRONCREW_DB_CONNECT_RETRIES` | `10` | Connection retries after the initial attempt (range 0–100). |
@@ -571,7 +574,7 @@ the run ID and dropped-result count.
 | `IRONCREW_ADMISSION_OBSERVATION_RATE_PER_MINUTE` | `600` | Per-principal/process rate for question-list observation; range 1–60000. |
 | `IRONCREW_ADMISSION_OBSERVATION_BURST` | `20` | Per-principal/process observation burst; range 1–1000. |
 
-Use the latest stable PostgreSQL for new deployments. IronCrew 5.x retains a
+Use the latest stable PostgreSQL for new deployments. IronCrew 6.x retains a
 PostgreSQL 18 floor throughout its lifetime; the floor is chosen from the two
 latest stable majors when an IronCrew major ships, not raised whenever
 PostgreSQL releases a new major. See the [support policy](storage.md#postgresql-support-policy).
@@ -1030,7 +1033,7 @@ spec:
       terminationGracePeriodSeconds: 45
       containers:
       - name: ironcrew
-        image: docker.io/skitsanos/ironcrew:5.0.5
+        image: docker.io/skitsanos/ironcrew:6.0.0
         args: ["serve", "--host", "0.0.0.0", "--port", "8080", "--flows-dir", "/flows"]
         ports:
         - containerPort: 8080
@@ -1578,7 +1581,7 @@ limits its scope. Both publishing jobs still require the protected `release`
 environment's owner review.
 
 Release publishing uses [`docker/runtime.Dockerfile`](../docker/runtime.Dockerfile)
-with GNU/Linux artifacts built by the release workflow using Rust `1.100.1` and
+with GNU/Linux artifacts built by the release workflow using Rust `1.101.0` and
 `--locked`. The exact tag workflow assembles one `linux/amd64` plus
 `linux/arm64` OCI archive on a content-addressed Wolfi base index, records its
 source and OCI object hashes in a signed receipt, and publishes both as release

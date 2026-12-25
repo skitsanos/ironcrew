@@ -6,7 +6,7 @@ priority, area, and title. The registry is generated with
 `bun run scripts/issues_registry.ts generate` and verified with
 `bun run scripts/issues_registry.ts check`.
 
-- Total findings: 74
+- Total findings: 76
 - Active findings: 0
 - Issued-through marker: [HIGH_WATER_MARK](./HIGH_WATER_MARK)
 - Historical audit evidence: [AUDIT_EVIDENCE.md](./AUDIT_EVIDENCE.md)
@@ -87,3 +87,5 @@ priority, area, and title. The registry is generated with
 | [IC-072](./IC-072.md) | P3 | Resolved | Run events | Recovered tasks and their error handlers emit no terminal task events |
 | [IC-073](./IC-073.md) | P2 | Resolved | Tool resource limits | Template worker has no memory bound |
 | [IC-074](./IC-074.md) | P3 | Resolved | Tool resource limits | Template rendering fails immediately when four renders are active |
+| [IC-075](./IC-075.md) | P1 | Resolved | Prompt configuration | Lua environment access also grants prompt interpolation |
+| [IC-076](./IC-076.md) | P1 | Resolved | Task execution | Foreach items are interpreted as prompt expressions |

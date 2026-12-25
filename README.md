@@ -4,8 +4,9 @@
 
 Works with OpenAI (Chat Completions + Responses API), Anthropic Claude (native), Google Gemini, Groq, Kimi K3.1 Pro, DeepSeek, xAI/Grok, Ollama, and any OpenAI-compatible API. Supports reasoning/thinking capture across providers. No Python, no Node.js, no Docker required — just one binary and your Lua scripts.
 
-IronCrew **5.0.5** updates Rust dependencies, Linux container images, and CI checks.
-Read the [release and upgrade notes](docs/releases/v5.0.5.md) before upgrading.
+IronCrew **6.0.0** separates prompt permissions from Lua environment access
+and keeps foreach items literal.
+Read the [release and upgrade notes](docs/releases/v6.0.0.md) before upgrading.
 
 Standard releases publish signed GitHub assets and promote the same OCI image
 to Docker Hub's versioned tag and `latest` through the protected workflow.
@@ -96,6 +97,12 @@ ironcrew run .
 > echo "IRONCREW_ENV_ALLOWLIST=OPENAI_MODEL,OPENAI_BASE_URL" >> .env
 > ```
 > See [Lua Sandbox → `env()`](docs/sandbox.md) for details.
+
+**Upgrading from 5.x.** Prompt expressions such as
+`${env.APP_REGION}` now require `IRONCREW_PROMPT_ENV_ALLOWLIST=APP_REGION`.
+Lua access alone leaves the expression empty. Only list provider-safe values.
+Foreach items now remain literal in both execution modes.
+See [environment permissions](docs/sandbox.md#environment-permissions).
 
 ## Documentation
 

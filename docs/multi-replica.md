@@ -706,10 +706,10 @@ Run this matrix with two separate `ironcrew serve` processes, `replica-a` and
 deliberately unkeyed case 4 pair. Use direct per-replica addresses first;
 repeat the applicable cases through the real platform load balancer afterward.
 
-For IronCrew 5.x, local acceptance covers both `postgres:18` and
+For IronCrew 6.x, local acceptance covers both `postgres:18` and
 `postgres:latest` under the [PostgreSQL support policy](storage.md#postgresql-support-policy).
 Keep the dated PostgreSQL 15 results below as historical evidence, not as a
-current server requirement or validation of the 5.x floor.
+current server requirement or validation of the 6.x floor.
 
 For a platform run, require the complete deployment-evidence tuple on each
 process. Match the active platform inventory to distinct instance/process-start

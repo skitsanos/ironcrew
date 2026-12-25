@@ -121,7 +121,7 @@ repetitions, cost/token, latency, revision, and dirty-worktree boundaries.
 
 ## PostgreSQL and replica gate
 
-IronCrew 5.x keeps a PostgreSQL 18 floor for its lifetime; see
+IronCrew 6.x keeps a PostgreSQL 18 floor for its lifetime; see
 `docs/storage.md#postgresql-support-policy`. Pull both `postgres:18` and
 `postgres:latest` immediately before creating disposable databases, record
 each resolved server version/image digest, and use least-privilege test roles.

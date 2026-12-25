@@ -4,6 +4,7 @@ mod hooks;
 mod prompt;
 pub use hooks::TaskHook;
 use hooks::{run_after_hook, run_before_hook};
+pub(super) use prompt::PromptInput;
 
 use crate::engine::agent::Agent;
 use crate::engine::task::{Task, TaskResult};
@@ -37,19 +38,17 @@ pub struct TaskExecutionContext<'a> {
 
 impl<'a> TaskExecutionContext<'a> {
     pub async fn execute(&self) -> Result<(String, Option<String>, UsageSnapshot)> {
-        self.execute_with_literal_context(None).await
+        self.execute_with_input(PromptInput::Standard).await
     }
 
-    /// Recovery diagnostics are appended only after trusted templates and dependency evidence.
-    pub(crate) async fn execute_with_literal_context(
+    pub(super) async fn execute_with_input(
         &self,
-        literal_context: Option<(&str, &str)>,
+        input: PromptInput<'_>,
     ) -> Result<(String, Option<String>, UsageSnapshot)> {
         let tracker = crate::llm::scope::child_scope(self.provider)?;
         let provider = crate::llm::scope::borrow_with_usage_tracker(self.provider, tracker.clone());
         let max_prompt_chars = prompt_char_limit();
-        // Run before_task hook if present
-        let raw_description = self.interpolate(&self.task.description, max_prompt_chars);
+        let raw_description = input.description(self, max_prompt_chars);
         let description = if let Some(hook) = self.before_task_hook {
             run_before_hook(hook, &self.task.name, raw_description).await?
         } else {
@@ -71,7 +70,7 @@ impl<'a> TaskExecutionContext<'a> {
         });
         messages.push(ChatMessage::system(&system_content));
         let (user_prompt, truncated) =
-            prompt::user_prompt(self, &description, literal_context, max_prompt_chars);
+            prompt::user_prompt(self, &description, input, max_prompt_chars);
         if truncated {
             tracing::warn!(
                 "Task '{}': prompt truncated to {} chars",

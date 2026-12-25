@@ -675,6 +675,7 @@ provider response and are not billing data.
 | Variable          | Description |
 |-------------------|-------------|
 | `IRONCREW_ALLOW_PRIVATE_IPS` | Set to `1` or `true` to allow protected HTTP clients to reach private/internal addresses. Unset keeps DNS resolution, actual connections, and redirect targets restricted to public addresses |
+| `IRONCREW_PROMPT_ENV_ALLOWLIST` | Comma-separated full names for `${env.NAME}` in task prompts. Matching ignores ASCII case. Defaults to empty. Denied or missing values expand to empty text. |
 | `IRONCREW_ENV_ALLOWLIST` | Comma-separated exact env var names Lua `env()` may read (matched case-insensitively, but names must match in full). Fail-closed: every name not listed returns `nil`. |
 | `IRONCREW_TRUST_PROXY` | Set to `1` only behind a trusted append-style reverse proxy. Audit capture uses the rightmost valid `X-Forwarded-For` IP, ignores client-supplied prefixes, and falls back to the TCP peer when that entry is invalid. |
 | `IRONCREW_AUDIT_DEFAULT_LIMIT` | Default page size on `GET /audit` (default `50`) |
@@ -761,7 +762,7 @@ individual ranges stated in their descriptions.
 | `IRONCREW_STORE`    | Storage backend: `json`, `sqlite`, or `postgres` (`postgresql` is accepted as an alias; matching is case-insensitive). Defaults to `json` when absent. Public server binds require this to be explicit; unknown values fail startup |
 | `IRONCREW_STATE_DIR` | `serve` state directory for JSON and the default SQLite file. Native servers default to `<flows-dir>/.ironcrew`. The container sets `/data/state`. Relative paths are resolved from the server working directory. An empty value fails startup |
 | `IRONCREW_STORE_PATH` | Explicit SQLite database file path. Defaults to `ironcrew.db` in the server state directory for `serve`, or `<flow>/.ironcrew/ironcrew.db` for one-shot CLI commands |
-| `DATABASE_URL` | PostgreSQL 18+ connection string (required when `IRONCREW_STORE=postgres`; the floor stays fixed throughout IronCrew 5.x — see the [support policy](storage.md#postgresql-support-policy)) |
+| `DATABASE_URL` | PostgreSQL 18+ connection string (required when `IRONCREW_STORE=postgres`; the floor stays fixed throughout IronCrew 6.x — see the [support policy](storage.md#postgresql-support-policy)) |
 | `IRONCREW_PG_TABLE_PREFIX` | Table prefix for shared PostgreSQL databases (e.g., `myapp_` → `myapp_runs`), at most 37 lowercase ASCII alphanumeric/underscore bytes |
 | `IRONCREW_DB_POOL_SIZE` | PostgreSQL connection pool size (default: `10`; range: 1–128) |
 | `IRONCREW_DB_CONNECT_RETRIES` | PostgreSQL connection retries after the initial attempt (default: `10`; range: 0–100) |

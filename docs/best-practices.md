@@ -242,12 +242,10 @@ by default. This prevents Lua scripts from probing internal networks. Override
 with `IRONCREW_ALLOW_PRIVATE_IPS=1` if your agents legitimately need to reach
 internal services.
 
-**Environment variable security.** Lua `env()` and `${env.NAME}` interpolation
-are fail-closed: they read
-**only** the variables whose exact names appear in `IRONCREW_ENV_ALLOWLIST`
-(comma-separated, case-insensitive); every other name returns `nil`. Opt in
-the specific non-secret vars your crew needs and nothing else. See
-[docs/sandbox.md](sandbox.md) for details and the migration note.
+**Environment variable security.** Grant Lua `env()` access through
+`IRONCREW_ENV_ALLOWLIST`. Grant task expressions access separately through
+`IRONCREW_PROMPT_ENV_ALLOWLIST`. Both default to empty. Treat every value on
+the prompt list as visible to model providers. See the [migration guide](sandbox.md#environment-permissions).
 
 **Audit log.** State-changing API actions (flow run start/abort/delete,
 conversation start/delete) are recorded in an append-only audit log
