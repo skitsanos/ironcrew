@@ -321,7 +321,7 @@ describe("repository integration policy", () => {
       ),
     ).toHaveLength(8);
     expect(manifest).toContain('rust-version = "1.100.1"');
-    expect(toolchain).toContain('channel = "1.100.1"');
+    expect(toolchain).toContain('channel = "1.101.0"');
     expect(toolchain).toContain('components = ["clippy", "rustfmt"]');
     // The builder tag must mirror rust-version; Renovate may additionally pin
     // the tag to an immutable image digest (config:best-practices).
@@ -329,7 +329,7 @@ describe("repository integration policy", () => {
       /^FROM rust:1\.100\.1-bookworm(@sha256:[0-9a-f]{64})? AS builder$/m,
     );
     expect(release).toContain(
-      "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # 1.100.1",
+      "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # 1.101.0",
     );
     expect(release).toContain(
       "anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4",
@@ -349,7 +349,7 @@ describe("repository integration policy", () => {
       expect(rustSteps).toHaveLength(count);
       for (const step of rustSteps) {
         expect(step.uses).toBe("dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31");
-        expect(step.with?.toolchain).toBe("1.100.1");
+        expect(step.with?.toolchain).toBe("1.101.0");
       }
     }
   });
